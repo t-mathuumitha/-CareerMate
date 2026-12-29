@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  --color-bloom-purple: #6542C8;
+  --color-bloom-purple-hover: #5635B3;
+  --color-bloom-secondary: #9B7AEA;
+  --color-bloom-lavender: #E9DFFF;
+  --color-bloom-blue: #B9C8FF;
+  --color-bloom-yellow: #FFF0C2;
+  --color-bloom-main: #F8F6FF;
+  --color-bloom-mint: #D9F4E8;
+  --color-bloom-dark: #242344;
+
+  --color-surface: var(--cm-bg-surface);
+  --color-surface-main: var(--cm-bg-main);
+  --color-surface-elevated: var(--cm-bg-elevated);
+  --color-surface-muted: var(--cm-bg-muted);
+  --color-surface-sidebar: var(--cm-bg-sidebar);
+  --color-surface-admin-sidebar: var(--cm-bg-admin-sidebar);
+
+  --color-content-primary: var(--cm-text-primary);
+  --color-content-secondary: var(--cm-text-secondary);
+  --color-content-muted: var(--cm-text-muted);
+
+  --color-border-subtle: var(--cm-border-subtle);
+  --color-border-strong: var(--cm-border-strong);
+
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+
+  --shadow-card: var(--cm-shadow-card);
+  --shadow-float: var(--cm-shadow-float);
+}
+
+:root {
+  /* Purple Bloom — Light Mode (Figma Page 01 & Page 02 exact palette) */
+  --cm-bg-main: #f8f6ff;
+  --cm-bg-surface: #ffffff;
+  --cm-bg-elevated: #ffffff;
+  --cm-bg-muted: #f2edff;
+  --cm-bg-sidebar: #ffffff;
+  --cm-bg-admin-sidebar: #242344;
+  --cm-primary: #6542c8;
+  --cm-primary-hover: #5635b3;
+  --cm-secondary: #9b7aea;
+  --cm-lavender: #e9dfff;
+  --cm-soft-blue: #b9c8ff;
+  --cm-warm-yellow: #fff0c2;
+  --cm-mint-green: #d9f4e8;
+  --cm-text-primary: #242344;
+  --cm-text-secondary: #4e4c73;
+  --cm-text-muted: #6f6d91;
+  --cm-border-subtle: rgba(101, 66, 200, 0.14);
+  --cm-border-strong: rgba(101, 66, 200, 0.34);
+  --cm-shadow-card: 0 4px 20px -4px rgba(36, 35, 68, 0.06), 0 1px 4px rgba(101, 66, 200, 0.05);
+  --cm-shadow-float: 0 14px 36px -8px rgba(36, 35, 68, 0.16);
+}
+
+html.dark,
+[data-theme='dark'] {
+  /* Purple Bloom — Dark Mode (indigo-anchored surfaces, accessible contrast) */
+  --cm-bg-main: #131226;
+  --cm-bg-surface: #1d1b38;
+  --cm-bg-elevated: #252346;
+  --cm-bg-muted: #2b2852;
+  --cm-bg-sidebar: #181630;
+  --cm-bg-admin-sidebar: #141227;
+  --cm-primary: #7c5ce0;
+  --cm-primary-hover: #6d4cd6;
+  --cm-secondary: #b49bff;
+  --cm-lavender: #2f2957;
+  --cm-soft-blue: #27335c;
+  --cm-warm-yellow: #3d3522;
+  --cm-mint-green: #183a31;
+  --cm-text-primary: #f5f3ff;
+  --cm-text-secondary: #d4d0ec;
+  --cm-text-muted: #a19cc4;
+  --cm-border-subtle: rgba(155, 122, 234, 0.2);
+  --cm-border-strong: rgba(155, 122, 234, 0.45);
+  --cm-shadow-card: 0 6px 24px -4px rgba(6, 5, 18, 0.45), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --cm-shadow-float: 0 16px 40px -8px rgba(4, 3, 14, 0.65);
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--cm-bg-main);
+    color: var(--cm-text-primary);
+    overflow-x: clip;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CareerMate",
+  "description": "University student career readiness and industry skill gap analysis platform with QA Engineer assessments, weighted industry benchmarks, personalised roadmaps, progress reports, and admin console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

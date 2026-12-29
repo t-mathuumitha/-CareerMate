@@ -1,0 +1,875 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { AuthRequest, isSafePublicUrl, isValidHttpUrl, requireAdmin } from '../middleware.ts';
+import { computeContentHash, round2 } from '../domain.ts';
+import { store } from '../store.ts';
+import { persistAdminSnapshot } from '../dbPersistence.ts';
+
+export const adminRouter = Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+adminRouter.use(requireAdmin);
+
+// ===== Dashboard =====
+adminRouter.get('/dashboard', (_req, res) => {
+  const students = store.users.filter((u) => u.role === 'student');
+  const activeStudents = students.filter((u) => u.is_active).length;
+  const rolesActive = store.careerRoles.filter((r) => r.is_active && r.status === 'active').length;
+  const rolesPlanned = store.careerRoles.filter((r) => r.status === 'planned').length;
+
+  const approvedWeights = store.weights.filter(
+    (w) => w.review_status === 'approved' || w.review_status === 'overridden',
+  );
+  const pendingExtracted = store.extractedSkills.filter((e) => e.review_status === 'pending_review').length;
+  const correctedExtracted = store.extractedSkills.filter((e) => e.review_status === 'corrected').length;
+  const avgScore =
+    store.results.length > 0
+      ? round2(store.results.reduce((s, r) => s + r.overall_score_pct, 0) / store.results.length)
+      : 0;
+  const availableResources = store.resources.filter((r) => r.availability_status === 'available').length;
+
+  const now = Date.now();
+  const weeklyActivity = Array.from({ length: 8 }, (_, idx) => {
+    const weekOffset = 7 - idx;
+    const start = now - (weekOffset + 1) * 7 * 86_400_000;
+    const end = now - weekOffset * 7 * 86_400_000;
+    const attempts = store.results.filter((r) => {
+      const t = new Date(r.evaluated_at).getTime();
+      return t >= start && t < end;
+    }).length;
+    return { label: `W${8 - weekOffset}`, attempts };
+  });
+
+  const topWeights = [...approvedWeights]
+    .sort((a, b) => b.normalized_weight - a.normalized_weight)
+    .slice(0, 6)
+    .map((w) => ({
+      skill_id: w.skill_id,
+      skill_name: store.skills.find((s) => s.id === w.skill_id)?.name ?? '',
+      normalized_weight: w.normalized_weight,
+      calculated_weight: w.calculated_weight,
+      jd_occurrence_count: w.jd_occurrence_count,
+      review_status: w.review_status,
+    }));
+
+  const recentStudentActivity = [...students]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 4)
+    .map((u) => {
+      const prof = store.getProfile(u.id);
+      return {
+        name: u.full_name,
+        email: u.email,
+        action: prof?.selected_career_role_id
+          ? `Active QA pathway · ${prof.xp_total} XP`
+          : 'Registered student account',
+        timestamp: u.last_login_at ?? u.created_at,
+        is_sample_data: u.is_sample_data,
+      };
+    });
+
+  const recentAdminActions: Array<{ action: string; timestamp: string }> = [];
+  const reviewed = [...store.extractedSkills]
+    .filter((e) => e.reviewed_at)
+    .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))
+    .slice(0, 2);
+  for (const ext of reviewed) {
+    recentAdminActions.push({
+      action: `Reviewed extracted term '${ext.raw_term}' (${ext.review_status})`,
+      timestamp: ext.reviewed_at ?? ext.updated_at,
+    });
+  }
+  const latestJd = store.jobDescriptions[store.jobDescriptions.length - 1];
+  if (latestJd) {
+    recentAdminActions.push({
+      action: `Job description ingested: ${latestJd.job_title} (${latestJd.company})`,
+      timestamp: latestJd.created_at,
+    });
+  }
+  const latestQ = store.questions[store.questions.length - 1];
+  if (latestQ) {
+    recentAdminActions.push({
+      action: `Question bank updated (#Q-${latestQ.id})`,
+      timestamp: latestQ.updated_at,
+    });
+  }
+
+  res.json({
+    kpis: {
+      total_students: students.length,
+      active_students: activeStudents,
+      career_roles_active: rolesActive,
+      career_roles_planned: rolesPlanned,
+      industry_skills_total: store.weights.length,
+      industry_skills_approved: approvedWeights.length,
+      pending_extracted_reviews: pendingExtracted,
+      corrected_extracted_reviews: correctedExtracted,
+      assessment_attempts_total: store.results.length,
+      assessment_avg_score_pct: avgScore,
+      learning_resources_total: store.resources.length,
+      learning_resources_available: availableResources,
+      job_descriptions_total: store.jobDescriptions.length,
+    },
+    weekly_assessment_activity: weeklyActivity,
+    industry_skill_overview: topWeights,
+    recent_student_activity: recentStudentActivity,
+    recent_administrative_actions: recentAdminActions,
+  });
+});
+
+// ===== Students =====
+adminRouter.get('/students', (_req, res) => {
+  const rows = store.users
+    .filter((u) => u.role === 'student')
+    .map((u) => {
+      const prof = store.getProfile(u.id);
+      const role = prof?.selected_career_role_id
+        ? store.careerRoles.find((r) => r.id === prof.selected_career_role_id)
+        : undefined;
+      return {
+        id: u.id,
+        full_name: u.full_name,
+        email: u.email,
+        is_active: u.is_active,
+        is_sample_data: u.is_sample_data,
+        university_name: prof?.university_name ?? null,
+        selected_role: role?.title ?? 'Unassigned',
+        xp_total: prof?.xp_total ?? 0,
+        completed_assessments: store.getCompletedAssessmentsCount(u.id),
+        created_at: u.created_at,
+      };
+    });
+  res.json(rows);
+});
+
+adminRouter.patch('/students/:studentId/status', async (req, res, next) => {
+  try {
+    const student = store.users.find(
+      (u) => u.id === Number(req.params.studentId) && u.role === 'student',
+    );
+    if (!student) {
+      res.status(404).json({ detail: 'Student not found.' });
+      return;
+    }
+    student.is_active = Boolean(req.body?.is_active);
+    await persistAdminSnapshot();
+    res.json({ id: student.id, is_active: student.is_active });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Career Roles, Categories, Skills & Synonyms =====
+adminRouter.post('/roles', async (req, res, next) => {
+  try {
+    const title = String(req.body?.title ?? '').trim();
+    if (!title) {
+      res.status(422).json({ detail: 'Role title is required.' });
+      return;
+    }
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const status = ['active', 'planned', 'archived'].includes(req.body?.status)
+      ? req.body.status
+      : 'planned';
+    const role = {
+      id: store.nextId(),
+      slug,
+      title,
+      description: req.body?.description ?? null,
+      status,
+      is_active: status === 'active',
+      display_order: store.careerRoles.length + 1,
+    };
+    store.careerRoles.push(role);
+    await persistAdminSnapshot();
+    res.status(201).json(role);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.patch('/roles/:roleId', async (req, res, next) => {
+  try {
+    const role = store.careerRoles.find((r) => r.id === Number(req.params.roleId));
+    if (!role) {
+      res.status(404).json({ detail: 'Role not found.' });
+      return;
+    }
+    if (typeof req.body?.title === 'string' && req.body.title.trim()) {
+      role.title = req.body.title.trim();
+    }
+    if (req.body?.description !== undefined) role.description = req.body.description;
+    if (['active', 'planned', 'archived'].includes(req.body?.status)) {
+      role.status = req.body.status;
+      role.is_active = role.status === 'active';
+    }
+    await persistAdminSnapshot();
+    res.json(role);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/categories', async (req, res, next) => {
+  try {
+    const name = String(req.body?.name ?? '').trim();
+    const careerRoleId = Number(req.body?.career_role_id) || store.getActiveQaRole().id;
+    if (!name) {
+      res.status(422).json({ detail: 'Category name is required.' });
+      return;
+    }
+    const cat = {
+      id: store.nextId(),
+      career_role_id: careerRoleId,
+      name,
+      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      category_type: (req.body?.category_type === 'professional' ? 'professional' : 'technical') as
+        | 'technical'
+        | 'professional',
+      description: req.body?.description ?? null,
+      display_order: store.categories.filter((c) => c.career_role_id === careerRoleId).length + 1,
+    };
+    store.categories.push(cat);
+    await persistAdminSnapshot();
+    res.status(201).json(cat);
+  } catch (err) {
+    next(err);
+  }
+});
+
+function serializeAdminSkill(s: (typeof store.skills)[number]) {
+  return {
+    ...s,
+    category_name: store.categories.find((c) => c.id === s.category_id)?.name ?? '',
+    synonyms: store.synonyms.filter((syn) => syn.skill_id === s.id),
+  };
+}
+
+adminRouter.get('/skills', (req, res) => {
+  const roleId = req.query.career_role_id ? Number(req.query.career_role_id) : null;
+  const rows = store.skills
+    .filter((s) => roleId === null || s.career_role_id === roleId)
+    .map(serializeAdminSkill);
+  res.json(rows);
+});
+
+adminRouter.post('/skills', async (req, res, next) => {
+  try {
+    const name = String(req.body?.name ?? '').trim();
+    const careerRoleId = Number(req.body?.career_role_id) || store.getActiveQaRole().id;
+    const categoryId = Number(req.body?.category_id) || store.categories[0]?.id;
+    if (!name) {
+      res.status(422).json({ detail: 'Skill name is required.' });
+      return;
+    }
+    const skill = {
+      id: store.nextId(),
+      career_role_id: careerRoleId,
+      category_id: categoryId,
+      name,
+      normalized_name: name.toLowerCase(),
+      skill_type: (req.body?.skill_type === 'professional' ? 'professional' : 'technical') as
+        | 'technical'
+        | 'professional',
+      description: req.body?.description ?? null,
+      target_competency_level: req.body?.target_competency_level ?? 'intermediate',
+      target_score_pct: Number(req.body?.target_score_pct) || 75,
+      is_active: true,
+    };
+    store.skills.push(skill);
+    await persistAdminSnapshot();
+    res.status(201).json(serializeAdminSkill(skill));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/synonyms', async (req, res, next) => {
+  try {
+    const skillId = Number(req.body?.skill_id);
+    const synText = String(req.body?.synonym ?? '').trim();
+    const skill = store.skills.find((s) => s.id === skillId);
+    if (!skill || !synText) {
+      res.status(422).json({ detail: 'Valid skill_id and synonym are required.' });
+      return;
+    }
+    const rec = {
+      id: store.nextId(),
+      skill_id: skill.id,
+      career_role_id: skill.career_role_id,
+      synonym: synText,
+      normalized_synonym: synText.toLowerCase(),
+      source: 'manual',
+    };
+    store.synonyms.push(rec);
+    await persistAdminSnapshot();
+    res.status(201).json(rec);
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/synonyms/:synId', async (req, res, next) => {
+  try {
+    const synId = Number(req.params.synId);
+    store.synonyms = store.synonyms.filter((s) => s.id !== synId);
+    await persistAdminSnapshot();
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Job Descriptions =====
+function serializeJd(jd: (typeof store.jobDescriptions)[number]) {
+  return {
+    ...jd,
+    extracted_skill_count: store.extractedSkills.filter((e) => e.job_description_id === jd.id).length,
+  };
+}
+
+adminRouter.get('/job-descriptions', (_req, res) => {
+  const list = [...store.jobDescriptions].reverse().map(serializeJd);
+  res.json(list);
+});
+
+adminRouter.post('/job-descriptions/fetch-url', async (req, res) => {
+  const rawUrl = String(req.body?.url ?? '').trim();
+  if (!isSafePublicUrl(rawUrl)) {
+    res.json({
+      status: 'fallback_required',
+      source_platform: 'Company Career Page',
+      normalized_url: rawUrl,
+      job_title: null,
+      company: null,
+      location: null,
+      published_or_collected_date: null,
+      extracted_text: null,
+      extraction_method: null,
+      fallback_reason: 'URL must be a public http(s) address.',
+      suggested_fallback: 'paste',
+      message: 'Please paste the job description text directly or upload a text/PDF file.',
+    });
+    return;
+  }
+  const platform = rawUrl.includes('linkedin.com')
+    ? 'LinkedIn'
+    : rawUrl.includes('indeed.')
+      ? 'Indeed'
+      : 'Company Career Page';
+  res.json({
+    status: 'fallback_required',
+    source_platform: platform,
+    normalized_url: rawUrl,
+    job_title: null,
+    company: null,
+    location: null,
+    published_or_collected_date: new Date().toISOString().slice(0, 10),
+    extracted_text: null,
+    extraction_method: null,
+    fallback_reason: 'Direct automated scraping is restricted in this environment.',
+    suggested_fallback: 'paste',
+    message: `Could not auto-fetch from ${platform}. Please paste the job description text directly or upload a file.`,
+  });
+});
+
+adminRouter.post('/job-descriptions', async (req: AuthRequest, res, next) => {
+  try {
+    const careerRoleId = Number(req.body?.career_role_id) || store.getActiveQaRole().id;
+    const originalText = String(req.body?.original_text ?? '').trim();
+    if (originalText.length < 20) {
+      res.status(422).json({ detail: 'Job description text must be at least 20 characters.' });
+      return;
+    }
+    const hash = computeContentHash(originalText);
+    const jd = {
+      id: store.nextId(),
+      career_role_id: careerRoleId,
+      uploaded_by: req.user!.id,
+      job_title: String(req.body?.job_title ?? 'QA Engineer').trim(),
+      company: String(req.body?.company ?? 'Unknown Company').trim(),
+      location: req.body?.location ?? null,
+      published_or_collected_date:
+        req.body?.published_or_collected_date ?? new Date().toISOString().slice(0, 10),
+      source_platform: String(req.body?.source_platform ?? 'Manual Entry'),
+      source_url: isValidHttpUrl(req.body?.source_url) ? req.body.source_url : null,
+      original_text: originalText,
+      cleaned_text: originalText,
+      file_name: null,
+      file_type: 'pasted_text',
+      content_hash: hash,
+      is_sample_data: Boolean(req.body?.is_sample_data),
+      processing_status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    store.jobDescriptions.push(jd);
+    await persistAdminSnapshot();
+    res.status(201).json(serializeJd(jd));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/job-descriptions/upload', upload.single('file'), async (req: AuthRequest, res, next) => {
+  try {
+    const file = req.file;
+    const textContent = file
+      ? file.buffer.toString('utf-8').replace(/[^\x20-\x7E\n\r\t]/g, ' ').trim()
+      : '';
+    const bodyText = String(req.body?.original_text ?? textContent).trim();
+    if (!bodyText) {
+      res.status(422).json({ detail: 'Uploaded file contained no readable text.' });
+      return;
+    }
+    const jd = {
+      id: store.nextId(),
+      career_role_id: Number(req.body?.career_role_id) || store.getActiveQaRole().id,
+      uploaded_by: req.user!.id,
+      job_title: String(req.body?.job_title ?? file?.originalname ?? 'Uploaded QA JD').trim(),
+      company: String(req.body?.company ?? 'Uploaded Source').trim(),
+      location: req.body?.location ?? null,
+      published_or_collected_date:
+        req.body?.published_or_collected_date ?? new Date().toISOString().slice(0, 10),
+      source_platform: String(req.body?.source_platform ?? 'Uploaded File'),
+      source_url: null,
+      original_text: bodyText,
+      cleaned_text: bodyText,
+      file_name: file?.originalname ?? null,
+      file_type: file?.mimetype ?? 'text/plain',
+      content_hash: computeContentHash(bodyText),
+      is_sample_data: false,
+      processing_status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    store.jobDescriptions.push(jd);
+    await persistAdminSnapshot();
+    res.status(201).json(serializeJd(jd));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/job-descriptions/:jdId/extract', async (req, res, next) => {
+  try {
+    const jd = store.jobDescriptions.find((j) => j.id === Number(req.params.jdId));
+    if (!jd) {
+      res.status(404).json({ detail: 'Job description not found.' });
+      return;
+    }
+    const created = store.runExtractionForJd(jd, false, null);
+    await persistAdminSnapshot();
+    res.json(created.map(serializeExtracted));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/job-descriptions/:jdId', async (req, res, next) => {
+  try {
+    const jdId = Number(req.params.jdId);
+    store.jobDescriptions = store.jobDescriptions.filter((j) => j.id !== jdId);
+    store.extractedSkills = store.extractedSkills.filter((e) => e.job_description_id !== jdId);
+    await persistAdminSnapshot();
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Extracted Skills Review =====
+function serializeExtracted(e: (typeof store.extractedSkills)[number]) {
+  const jd = store.jobDescriptions.find((j) => j.id === e.job_description_id);
+  const skill = e.skill_id ? store.skills.find((s) => s.id === e.skill_id) : undefined;
+  const cat = skill ? store.categories.find((c) => c.id === skill.category_id) : undefined;
+  return {
+    id: e.id,
+    job_description_id: e.job_description_id,
+    job_title: jd?.job_title ?? 'QA Engineer',
+    company: jd?.company ?? '',
+    published_or_collected_date: jd?.published_or_collected_date ?? '',
+    skill_id: e.skill_id,
+    skill_name: skill?.name ?? null,
+    category_name: cat?.name ?? null,
+    raw_term: e.raw_term,
+    matched_method: e.matched_method,
+    confidence_score: e.confidence_score,
+    emphasis_label: e.emphasis_label,
+    emphasis_score: e.emphasis_score,
+    source_excerpt: e.source_excerpt,
+    review_status: e.review_status,
+    review_notes: e.review_notes,
+    reviewed_at: e.reviewed_at,
+  };
+}
+
+adminRouter.get('/extracted-skills', (req, res) => {
+  const statusFilter = req.query.review_status ? String(req.query.review_status) : '';
+  const rows = store.extractedSkills
+    .filter((e) => !statusFilter || statusFilter === 'all' || e.review_status === statusFilter)
+    .map(serializeExtracted);
+  res.json(rows);
+});
+
+adminRouter.patch('/extracted-skills/:extId/review', async (req: AuthRequest, res, next) => {
+  try {
+    const ext = store.extractedSkills.find((e) => e.id === Number(req.params.extId));
+    if (!ext) {
+      res.status(404).json({ detail: 'Extracted skill record not found.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const status = req.body?.review_status;
+    if (['pending_review', 'approved', 'corrected', 'rejected'].includes(status)) {
+      ext.review_status = status;
+    }
+    if (req.body?.skill_id !== undefined) {
+      ext.skill_id = req.body.skill_id === null ? null : Number(req.body.skill_id);
+    }
+    if (typeof req.body?.emphasis_label === 'string') {
+      ext.emphasis_label = req.body.emphasis_label;
+      ext.emphasis_score =
+        ext.emphasis_label === 'required' ? 1.0 : ext.emphasis_label === 'preferred' ? 0.6 : 0.75;
+    }
+    if (typeof req.body?.review_notes === 'string') ext.review_notes = req.body.review_notes;
+    ext.reviewed_by = req.user!.id;
+    ext.reviewed_at = nowIso;
+    ext.updated_at = nowIso;
+
+    if (status === 'corrected' && req.body?.add_synonym && ext.skill_id) {
+      const skill = store.skills.find((s) => s.id === ext.skill_id);
+      if (skill) {
+        store.synonyms.push({
+          id: store.nextId(),
+          skill_id: skill.id,
+          career_role_id: skill.career_role_id,
+          synonym: ext.raw_term,
+          normalized_synonym: ext.raw_term.toLowerCase(),
+          source: 'admin_correction',
+        });
+      }
+    }
+    await persistAdminSnapshot();
+    res.json(serializeExtracted(ext));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/extracted-skills/bulk-approve', async (req: AuthRequest, res, next) => {
+  try {
+    const ids: number[] = Array.isArray(req.body?.extracted_ids) ? req.body.extracted_ids : [];
+    const nowIso = new Date().toISOString();
+    let approvedCount = 0;
+    for (const e of store.extractedSkills) {
+      if (ids.includes(e.id) && e.review_status !== 'approved') {
+        e.review_status = 'approved';
+        e.reviewed_by = req.user!.id;
+        e.reviewed_at = nowIso;
+        e.updated_at = nowIso;
+        approvedCount += 1;
+      }
+    }
+    await persistAdminSnapshot();
+    res.json({ approved_count: approvedCount });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Weights =====
+function serializeWeight(w: (typeof store.weights)[number]) {
+  const skill = store.skills.find((s) => s.id === w.skill_id);
+  const cat = skill ? store.categories.find((c) => c.id === skill.category_id) : undefined;
+  return {
+    ...w,
+    skill_name: skill?.name ?? '',
+    category_name: cat?.name ?? '',
+    skill_type: skill?.skill_type ?? 'technical',
+  };
+}
+
+adminRouter.get('/weights', (req, res) => {
+  const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+  const rows = store.weights
+    .filter((w) => w.career_role_id === roleId)
+    .sort((a, b) => b.normalized_weight - a.normalized_weight)
+    .map(serializeWeight);
+  res.json(rows);
+});
+
+adminRouter.post('/weights/recalculate', async (req: AuthRequest, res, next) => {
+  try {
+    const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+    const autoApprove = String(req.query.auto_approve) === 'true';
+    const rows = store.recalculateRoleWeights(roleId, autoApprove, autoApprove ? req.user!.id : null);
+    await persistAdminSnapshot();
+    res.json(
+      rows
+        .sort((a, b) => b.normalized_weight - a.normalized_weight)
+        .map(serializeWeight),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/weights/approve-all', async (req: AuthRequest, res, next) => {
+  try {
+    const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+    const nowIso = new Date().toISOString();
+    for (const w of store.weights) {
+      if (w.career_role_id === roleId) {
+        w.review_status = 'approved';
+        w.approved_by = req.user!.id;
+        w.approved_at = nowIso;
+      }
+    }
+    await persistAdminSnapshot();
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.patch('/weights/:weightId', async (req: AuthRequest, res, next) => {
+  try {
+    const w = store.weights.find((item) => item.id === Number(req.params.weightId));
+    if (!w) {
+      res.status(404).json({ detail: 'Weight record not found.' });
+      return;
+    }
+    if (typeof req.body?.frequency_norm === 'number') w.frequency_norm = req.body.frequency_norm;
+    if (typeof req.body?.recency_norm === 'number') w.recency_norm = req.body.recency_norm;
+    if (typeof req.body?.emphasis_norm === 'number') w.emphasis_norm = req.body.emphasis_norm;
+    w.calculated_weight = round2(0.5 * w.frequency_norm + 0.3 * w.recency_norm + 0.2 * w.emphasis_norm);
+    if (['pending_review', 'approved', 'overridden'].includes(req.body?.review_status)) {
+      w.review_status = req.body.review_status;
+    }
+    if (req.body?.review_status === 'approved' || req.body?.review_status === 'overridden') {
+      w.approved_by = req.user!.id;
+      w.approved_at = new Date().toISOString();
+    }
+    if (req.body?.recalculate_normalized) {
+      const roleWeights = store.weights.filter((item) => item.career_role_id === w.career_role_id);
+      const total = roleWeights.reduce((s, item) => s + item.calculated_weight, 0);
+      for (const rw of roleWeights) {
+        rw.normalized_weight = total > 0 ? round2((rw.calculated_weight / total) * 100) : rw.normalized_weight;
+      }
+    }
+    await persistAdminSnapshot();
+    res.json(serializeWeight(w));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Questions =====
+function serializeAdminQuestion(q: (typeof store.questions)[number]) {
+  const cat = store.categories.find((c) => c.id === q.category_id);
+  const skill = store.skills.find((s) => s.id === q.skill_id);
+  const opts = store.options
+    .filter((o) => o.question_id === q.id)
+    .sort((a, b) => a.display_order - b.display_order);
+  const correctCount = opts.filter((o) => o.is_correct).length;
+  const checks: string[] = [];
+  if (opts.length >= 2) checks.push('At least 2 options');
+  if (correctCount === 1) checks.push('Exactly 1 correct answer');
+  if (q.explanation) checks.push('Has explanation');
+  return {
+    ...q,
+    category_name: cat?.name ?? '',
+    skill_name: skill?.name ?? '',
+    options: opts,
+    validation_checks: checks,
+  };
+}
+
+adminRouter.get('/questions', (_req, res) => {
+  res.json(store.questions.map(serializeAdminQuestion));
+});
+
+adminRouter.post('/questions', async (req: AuthRequest, res, next) => {
+  try {
+    const body = req.body ?? {};
+    const qId = store.nextId();
+    const question = {
+      id: qId,
+      career_role_id: Number(body.career_role_id) || store.getActiveQaRole().id,
+      category_id: Number(body.category_id) || store.categories[0]?.id,
+      skill_id: Number(body.skill_id) || store.skills[0]?.id,
+      question_type: (body.question_type === 'scenario_based' ? 'scenario_based' : 'objective') as
+        | 'objective'
+        | 'scenario_based',
+      competency_level: (['basic', 'intermediate', 'advanced'].includes(body.competency_level)
+        ? body.competency_level
+        : 'intermediate') as 'basic' | 'intermediate' | 'advanced',
+      scenario_text: body.scenario_text ?? null,
+      question_text: String(body.question_text ?? '').trim(),
+      explanation: body.explanation ?? null,
+      points: Number(body.points) || 1,
+      display_order: store.questions.length + 1,
+      is_active: body.is_active !== false,
+      created_by: req.user!.id,
+      updated_at: new Date().toISOString(),
+    };
+    store.questions.push(question);
+    const opts = Array.isArray(body.options) ? body.options : [];
+    opts.forEach((o: any, idx: number) => {
+      store.options.push({
+        id: store.nextId(),
+        question_id: qId,
+        option_label: o.option_label ?? String.fromCharCode(65 + idx),
+        option_text: String(o.option_text ?? ''),
+        is_correct: Boolean(o.is_correct),
+        display_order: idx + 1,
+      });
+    });
+    await persistAdminSnapshot();
+    res.status(201).json(serializeAdminQuestion(question));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put('/questions/:questionId', async (req, res, next) => {
+  try {
+    const q = store.questions.find((item) => item.id === Number(req.params.questionId));
+    if (!q) {
+      res.status(404).json({ detail: 'Question not found.' });
+      return;
+    }
+    const body = req.body ?? {};
+    if (body.category_id) q.category_id = Number(body.category_id);
+    if (body.skill_id) q.skill_id = Number(body.skill_id);
+    if (body.question_type === 'objective' || body.question_type === 'scenario_based') {
+      q.question_type = body.question_type;
+    }
+    if (['basic', 'intermediate', 'advanced'].includes(body.competency_level)) {
+      q.competency_level = body.competency_level;
+    }
+    if (body.scenario_text !== undefined) q.scenario_text = body.scenario_text;
+    if (typeof body.question_text === 'string' && body.question_text.trim()) {
+      q.question_text = body.question_text.trim();
+    }
+    if (body.explanation !== undefined) q.explanation = body.explanation;
+    if (typeof body.is_active === 'boolean') q.is_active = body.is_active;
+    q.updated_at = new Date().toISOString();
+
+    if (Array.isArray(body.options)) {
+      store.options = store.options.filter((o) => o.question_id !== q.id);
+      body.options.forEach((o: any, idx: number) => {
+        store.options.push({
+          id: store.nextId(),
+          question_id: q.id,
+          option_label: o.option_label ?? String.fromCharCode(65 + idx),
+          option_text: String(o.option_text ?? ''),
+          is_correct: Boolean(o.is_correct),
+          display_order: idx + 1,
+        });
+      });
+    }
+    await persistAdminSnapshot();
+    res.json(serializeAdminQuestion(q));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/questions/:questionId', async (req, res, next) => {
+  try {
+    const qId = Number(req.params.questionId);
+    const q = store.questions.find((item) => item.id === qId);
+    if (!q) {
+      res.status(404).json({ detail: 'Question not found.' });
+      return;
+    }
+    q.is_active = !q.is_active;
+    await persistAdminSnapshot();
+    res.json({ message: q.is_active ? 'Question restored.' : 'Question archived.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Resources =====
+adminRouter.get('/resources', (_req, res) => {
+  res.json(store.resources.map((r) => store.serializeResource(r)));
+});
+
+adminRouter.post('/resources', async (req: AuthRequest, res, next) => {
+  try {
+    const body = req.body ?? {};
+    if (!isValidHttpUrl(body.external_url)) {
+      res.status(422).json({ detail: 'A valid http(s) external resource URL is required.' });
+      return;
+    }
+    const skillId = Number(body.skill_id) || store.skills[0]?.id;
+    const skill = store.skills.find((s) => s.id === skillId);
+    const rec = {
+      id: store.nextId(),
+      skill_id: skillId,
+      category_id: skill?.category_id ?? null,
+      title: String(body.title ?? '').trim(),
+      provider: String(body.provider ?? '').trim(),
+      resource_type: String(body.resource_type ?? 'tutorial'),
+      external_url: String(body.external_url).trim(),
+      difficulty_level: String(body.difficulty_level ?? 'beginner'),
+      estimated_duration: body.estimated_duration ?? null,
+      description: body.description ?? null,
+      availability_status: String(body.availability_status ?? 'available'),
+      created_by: req.user!.id,
+    };
+    store.resources.push(rec);
+    await persistAdminSnapshot();
+    res.status(201).json(store.serializeResource(rec));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put('/resources/:resourceId', async (req, res, next) => {
+  try {
+    const r = store.resources.find((item) => item.id === Number(req.params.resourceId));
+    if (!r) {
+      res.status(404).json({ detail: 'Resource not found.' });
+      return;
+    }
+    const body = req.body ?? {};
+    if (body.external_url !== undefined) {
+      if (!isValidHttpUrl(body.external_url)) {
+        res.status(422).json({ detail: 'A valid http(s) external resource URL is required.' });
+        return;
+      }
+      r.external_url = String(body.external_url).trim();
+    }
+    if (body.skill_id) {
+      r.skill_id = Number(body.skill_id);
+      r.category_id = store.skills.find((s) => s.id === r.skill_id)?.category_id ?? r.category_id;
+    }
+    if (body.title !== undefined) r.title = String(body.title).trim();
+    if (body.provider !== undefined) r.provider = String(body.provider).trim();
+    if (body.resource_type !== undefined) r.resource_type = String(body.resource_type);
+    if (body.difficulty_level !== undefined) r.difficulty_level = String(body.difficulty_level);
+    if (body.estimated_duration !== undefined) r.estimated_duration = body.estimated_duration;
+    if (body.description !== undefined) r.description = body.description;
+    if (body.availability_status !== undefined) r.availability_status = String(body.availability_status);
+    await persistAdminSnapshot();
+    res.json(store.serializeResource(r));
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/resources/:resourceId', async (req, res, next) => {
+  try {
+    const id = Number(req.params.resourceId);
+    store.resources = store.resources.filter((r) => r.id !== id);
+    await persistAdminSnapshot();
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+});
