@@ -7531,8 +7531,12 @@ async function synthesizeInterviewReportWithGemini(params) {
 }
 
 // src/lib/firebase-admin.ts
+import crypto4 from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+var cachedCerts = null;
+var certsExpiresAtMs = 0;
 function resolveFirebaseProjectId() {
   const fromEnv = process.env["FIREBASE_PROJECT_ID"]?.trim() || process.env["VITE_FIREBASE_PROJECT_ID"]?.trim();
   if (fromEnv) return fromEnv;
@@ -7548,25 +7552,99 @@ function resolveFirebaseProjectId() {
   }
   return null;
 }
-var cachedAuth = null;
+function decodeBase64UrlJson(segment) {
+  const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
+}
+function decodeBase64UrlBuffer(segment) {
+  const normalized = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return Buffer.from(padded, "base64");
+}
+async function fetchGooglePublicCerts(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedCerts && now < certsExpiresAtMs) {
+    return cachedCerts;
+  }
+  const response = await fetch(GOOGLE_CERTS_URL);
+  if (!response.ok) {
+    throw new Error(`Unable to fetch Google Firebase public keys (${response.status}).`);
+  }
+  const certs = await response.json();
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  cachedCerts = certs;
+  certsExpiresAtMs = now + Math.max(60, maxAgeSec) * 1e3;
+  return certs;
+}
+async function verifyFirebaseIdToken(idToken, projectId) {
+  const parts = idToken.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Malformed ID token.");
+  }
+  const [headerB64, payloadB64, signatureB64] = parts;
+  const header = decodeBase64UrlJson(headerB64);
+  if (header.alg !== "RS256" || !header.kid) {
+    throw new Error("Unsupported token algorithm or missing key ID.");
+  }
+  let certs = await fetchGooglePublicCerts(false);
+  let pem = certs[header.kid];
+  if (!pem) {
+    certs = await fetchGooglePublicCerts(true);
+    pem = certs[header.kid];
+  }
+  if (!pem) {
+    throw new Error("Signing key not found.");
+  }
+  const verifier = crypto4.createVerify("RSA-SHA256");
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signatureValid = verifier.verify(pem, decodeBase64UrlBuffer(signatureB64));
+  if (!signatureValid) {
+    throw new Error("Invalid token signature.");
+  }
+  const payload = decodeBase64UrlJson(payloadB64);
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+  if (payload.aud !== projectId) {
+    throw new Error("Invalid token audience.");
+  }
+  if (payload.iss !== expectedIssuer) {
+    throw new Error("Invalid token issuer.");
+  }
+  if (!payload.sub || typeof payload.sub !== "string" || payload.sub.length > 128) {
+    throw new Error("Invalid token subject.");
+  }
+  if (typeof payload.exp !== "number" || payload.exp <= nowSec) {
+    throw new Error("Token expired.");
+  }
+  if (typeof payload.iat !== "number" || payload.iat > nowSec + 300) {
+    throw new Error("Invalid token issued-at time.");
+  }
+  if (typeof payload.auth_time === "number" && payload.auth_time > nowSec + 300) {
+    throw new Error("Invalid token auth_time.");
+  }
+  return {
+    uid: payload.sub,
+    email: payload.email,
+    email_verified: payload.email_verified,
+    name: payload.name,
+    picture: payload.picture
+  };
+}
+var cachedVerifier = null;
 async function getAdminAuth() {
-  if (cachedAuth) return cachedAuth;
-  try {
-    const projectId = resolveFirebaseProjectId();
-    const [{ getApp: getApp2, getApps, initializeApp }, { getAuth }] = await Promise.all([
-      import("firebase-admin/app"),
-      import("firebase-admin/auth")
-    ]);
-    if (!projectId && !getApps().length) {
-      return null;
-    }
-    const adminApp = getApps().length ? getApp2() : initializeApp({ projectId: projectId ?? void 0 });
-    cachedAuth = getAuth(adminApp);
-    return cachedAuth;
-  } catch (err) {
-    console.error("[Firebase Admin] Lazy initialization failed:", err);
+  if (cachedVerifier) return cachedVerifier;
+  const projectId = resolveFirebaseProjectId();
+  if (!projectId) {
     return null;
   }
+  cachedVerifier = {
+    verifyIdToken: (idToken) => verifyFirebaseIdToken(idToken, projectId)
+  };
+  return cachedVerifier;
 }
 
 // server/routes/student.ts
@@ -9596,7 +9674,7 @@ import express from "express";
 import multer2 from "multer";
 
 // server/resumeDomain.ts
-import crypto4 from "node:crypto";
+import crypto5 from "node:crypto";
 var MAX_RESUME_FILE_BYTES = 5 * 1024 * 1024;
 var MIN_RESUME_TEXT_CHARS = 45;
 var ALLOWED_RESUME_EXTENSIONS = /* @__PURE__ */ new Set(["pdf", "docx"]);
@@ -9678,7 +9756,7 @@ function validateResumeFile(params) {
       ext: "pdf",
       mimeType: "application/pdf",
       sanitizedFilename,
-      contentHash: crypto4.createHash("sha256").update(params.buffer).digest("hex")
+      contentHash: crypto5.createHash("sha256").update(params.buffer).digest("hex")
     };
   }
   if (declaredMime && !ALLOWED_DOCX_MIMES.has(declaredMime)) {
@@ -9700,7 +9778,7 @@ function validateResumeFile(params) {
     ext: "docx",
     mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     sanitizedFilename,
-    contentHash: crypto4.createHash("sha256").update(params.buffer).digest("hex")
+    contentHash: crypto5.createHash("sha256").update(params.buffer).digest("hex")
   };
 }
 function normalizeExtractedResumeText(raw) {
