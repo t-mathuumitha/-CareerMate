@@ -24,22 +24,26 @@ CareerMate is configured to run seamlessly on **AI Studio Preview (Cloud SQL)** 
 
 ---
 
-## 2. Push the Database Schema to Supabase
+## 2. Create the Database Schema in Supabase
 
-From your local terminal (after cloning/pushing your repo to GitHub):
+Choose either option below:
+
+### Option A: Paste SQL directly in Supabase SQL Editor (Easiest)
+
+1. Open your Supabase dashboard → **SQL Editor → New query**.
+2. Open `supabase/schema.sql` from this repository, paste the entire file, and click **Run**.
+3. It safely creates all **32 CareerMate tables**, foreign keys, indexes, and enables Row Level Security (RLS) on every public table so the public Supabase Data API cannot expose private student data.
+
+### Option B: Push with Drizzle Kit from terminal
 
 ```bash
 npm install
 DIRECT_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres" npm run db:push
 ```
 
-Or put `DATABASE_URL` and `DIRECT_URL` in a local `.env` file (which is ignored by `.gitignore`) and run:
+Or put `DATABASE_URL` and `DIRECT_URL` in a local `.env` file (ignored by `.gitignore`) and run `npm run db:push`.
 
-```bash
-npm run db:push
-```
-
-This creates all CareerMate tables (users, profiles, assessments, roadmaps, resumes, study notes, and AI mock interviews) in your Supabase `public` schema. On the very first API request, CareerMate automatically seeds default career roles, skills, assessment questions, curated resources, and sample accounts if the database is empty.
+Either way, on the very first API request, CareerMate automatically seeds default career roles, skills, assessment questions, curated resources, and sample accounts if `career_roles` is empty.
 
 ---
 
