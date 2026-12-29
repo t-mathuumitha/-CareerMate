@@ -53,9 +53,9 @@ Either way, on the very first API request, CareerMate automatically seeds defaul
 2. Go to [vercel.com/new](https://vercel.com/new) and import the repository.
 3. Vercel will automatically detect `vercel.json`:
    - **Framework Preset:** Vite
-   - **Build Command:** `npm run build`
+   - **Build Command:** `npm run build` (builds `dist/` and bundles `api/index.mjs`)
    - **Output Directory:** `dist`
-   - **Serverless API Entry:** `api/index.ts` (handles `/api/*`)
+   - **Serverless API Entry:** `api/index.mjs` (handles `/api/*`)
 4. In **Project Settings → Environment Variables**, add these **Production** (and Preview) variables:
 
 | Variable | Required | Value |
@@ -82,6 +82,7 @@ Either way, on the very first API request, CareerMate automatically seeds defaul
 ## Notes & Limits
 
 - **Resume uploads on Vercel:** CareerMate stores uploaded PDF/DOCX files directly inside PostgreSQL (no local disk writes, so serverless deployments work reliably). Note that Vercel Serverless Functions enforce a **4.5 MB** maximum request body size on HTTP uploads.
-- **Serverless timeouts:** `vercel.json` sets `maxDuration: 60` on `api/index.ts` so AI Resume Analysis and AI Mock Interview evaluations have ample time to complete.
+- **Serverless timeouts:** `vercel.json` sets `maxDuration: 60` on `api/index.mjs` so AI Resume Analysis and AI Mock Interview evaluations have ample time to complete.
+- **If Login shows a `500` or `503` on Vercel:** Push the updated `api/index.mjs` / `vercel.json` changes to GitHub, verify `DATABASE_URL`, `GEMINI_API_KEY`, and `CAREERMATE_TOKEN_SECRET` are set in Vercel **Environment Variables**, and trigger a **Redeploy** (env var changes only apply to new deployments). Check **Vercel → Deployments → Functions → Logs** if an error persists.
 - **Pool sizing:** The database pool automatically caps itself to `5` connections per serverless instance when `VERCEL` is set to protect Supabase's pooler limits.
 - **Existing AI Studio preview:** Leaving `DATABASE_URL` unset keeps the app connected to its existing AI Studio Cloud SQL variables (`SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`).

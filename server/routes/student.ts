@@ -14,7 +14,7 @@ import {
   persistStudyNote,
   persistUserBundle,
 } from '../dbPersistence.ts';
-import { adminAuth } from '../../src/lib/firebase-admin.ts';
+import { getAdminAuth } from '../../src/lib/firebase-admin.ts';
 
 export const publicAndStudentRouter = Router();
 
@@ -140,6 +140,13 @@ publicAndStudentRouter.post('/auth/google', async (req, res, next) => {
     const idToken = String(req.body?.id_token ?? '').trim();
     if (!idToken) {
       res.status(422).json({ detail: 'Missing Google sign-in token.' });
+      return;
+    }
+    const adminAuth = getAdminAuth();
+    if (!adminAuth) {
+      res.status(503).json({
+        detail: 'Google Sign-In is not configured on this server. Please use email and password.',
+      });
       return;
     }
     let decoded;
