@@ -7533,8 +7533,6 @@ async function synthesizeInterviewReportWithGemini(params) {
 // src/lib/firebase-admin.ts
 import fs from "node:fs";
 import path from "node:path";
-import { getApp, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 function resolveFirebaseProjectId() {
   const fromEnv = process.env["FIREBASE_PROJECT_ID"]?.trim() || process.env["VITE_FIREBASE_PROJECT_ID"]?.trim();
   if (fromEnv) return fromEnv;
@@ -7551,14 +7549,18 @@ function resolveFirebaseProjectId() {
   return null;
 }
 var cachedAuth = null;
-function getAdminAuth() {
+async function getAdminAuth() {
   if (cachedAuth) return cachedAuth;
   try {
     const projectId = resolveFirebaseProjectId();
+    const [{ getApp: getApp2, getApps, initializeApp }, { getAuth }] = await Promise.all([
+      import("firebase-admin/app"),
+      import("firebase-admin/auth")
+    ]);
     if (!projectId && !getApps().length) {
       return null;
     }
-    const adminApp = getApps().length ? getApp() : initializeApp({ projectId: projectId ?? void 0 });
+    const adminApp = getApps().length ? getApp2() : initializeApp({ projectId: projectId ?? void 0 });
     cachedAuth = getAuth(adminApp);
     return cachedAuth;
   } catch (err) {
@@ -7684,7 +7686,7 @@ publicAndStudentRouter.post("/auth/google", async (req, res, next) => {
       res.status(422).json({ detail: "Missing Google sign-in token." });
       return;
     }
-    const adminAuth = getAdminAuth();
+    const adminAuth = await getAdminAuth();
     if (!adminAuth) {
       res.status(503).json({
         detail: "Google Sign-In is not configured on this server. Please use email and password."
@@ -9970,11 +9972,10 @@ function computeRoadmapAlignment(params) {
 }
 
 // server/resumeExtractor.ts
-import mammoth from "mammoth";
-import { extractText, getDocumentProxy } from "unpdf";
 async function extractResumeText(buffer, ext) {
   try {
     if (ext === "pdf") {
+      const { extractText, getDocumentProxy } = await import("unpdf");
       const uint8 = new Uint8Array(buffer);
       let pageCount = 1;
       try {
@@ -10000,6 +10001,8 @@ async function extractResumeText(buffer, ext) {
         errorMessage: null
       };
     }
+    const mammothMod = await import("mammoth");
+    const mammoth = mammothMod.default ?? mammothMod;
     const result = await mammoth.extractRawText({ buffer });
     const assessed = assessExtractedText({
       ext: "docx",
@@ -11755,10 +11758,10 @@ interviewRouter.delete("/sessions/:sessionId", async (req, res) => {
 
 // server/app.ts
 function createApiApp() {
-  const app2 = express3();
-  app2.use(express3.json({ limit: "5mb" }));
-  app2.use(express3.urlencoded({ extended: true, limit: "5mb" }));
-  app2.use("/api/v1", async (req, res, next) => {
+  const app = express3();
+  app.use(express3.json({ limit: "5mb" }));
+  app.use(express3.urlencoded({ extended: true, limit: "5mb" }));
+  app.use("/api/v1", async (req, res, next) => {
     if (req.path === "/health") {
       next();
       return;
@@ -11771,14 +11774,14 @@ function createApiApp() {
       res.status(503).json({ detail: "Service temporarily unavailable. Please try again." });
     }
   });
-  app2.use("/api/v1/admin", adminRouter);
-  app2.use("/api/v1/resume", resumeRouter);
-  app2.use("/api/v1/interviews", interviewRouter);
-  app2.use("/api/v1", publicAndStudentRouter);
-  return app2;
+  app.use("/api/v1/admin", adminRouter);
+  app.use("/api/v1/resume", resumeRouter);
+  app.use("/api/v1/interviews", interviewRouter);
+  app.use("/api/v1", publicAndStudentRouter);
+  return app;
 }
-function attachErrorHandler(app2) {
-  app2.use(
+function attachErrorHandler(app) {
+  app.use(
     (err, _req, res, _next) => {
       console.error("[CareerMate Server Error]", err);
       res.status(500).json({ detail: "Internal server error." });
@@ -11788,9 +11791,25 @@ function attachErrorHandler(app2) {
 
 // server/vercel.ts
 dotenv.config();
-var app = createApiApp();
-attachErrorHandler(app);
-var vercel_default = app;
+var cachedApp = null;
+function getApp() {
+  if (!cachedApp) {
+    const app = createApiApp();
+    attachErrorHandler(app);
+    cachedApp = app;
+  }
+  return cachedApp;
+}
+function handler(req, res) {
+  try {
+    return getApp()(req, res);
+  } catch (err) {
+    console.error("[CareerMate Vercel Handler Error]", err);
+    if (!res.headersSent) {
+      res.status(500).json({ detail: "Server failed to initialize. Check Vercel Function Logs." });
+    }
+  }
+}
 export {
-  vercel_default as default
+  handler as default
 };

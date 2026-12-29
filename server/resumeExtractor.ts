@@ -4,8 +4,6 @@
  * - Gracefully detects scanned/image-only PDFs with no selectable text layer.
  * - Never writes uploaded resumes to disk or public directories, and never logs personal resume text.
  */
-import mammoth from 'mammoth';
-import { extractText, getDocumentProxy } from 'unpdf';
 import { assessExtractedText } from './resumeDomain.ts';
 
 export interface ExtractedResumeContent {
@@ -23,6 +21,7 @@ export async function extractResumeText(
 ): Promise<ExtractedResumeContent> {
   try {
     if (ext === 'pdf') {
+      const { extractText, getDocumentProxy } = await import('unpdf');
       const uint8 = new Uint8Array(buffer);
       let pageCount = 1;
       try {
@@ -52,7 +51,9 @@ export async function extractResumeText(
       };
     }
 
-    // DOCX extraction via mammoth
+    // DOCX extraction via mammoth (loaded lazily)
+    const mammothMod = await import('mammoth');
+    const mammoth = (mammothMod.default ?? mammothMod) as typeof import('mammoth');
     const result = await mammoth.extractRawText({ buffer });
     const assessed = assessExtractedText({
       ext: 'docx',

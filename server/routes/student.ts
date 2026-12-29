@@ -142,7 +142,7 @@ publicAndStudentRouter.post('/auth/google', async (req, res, next) => {
       res.status(422).json({ detail: 'Missing Google sign-in token.' });
       return;
     }
-    const adminAuth = getAdminAuth();
+    const adminAuth = await getAdminAuth();
     if (!adminAuth) {
       res.status(503).json({
         detail: 'Google Sign-In is not configured on this server. Please use email and password.',

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { type Auth, getAuth } from 'firebase-admin/auth';
+import type { Auth } from 'firebase-admin/auth';
 
 function resolveFirebaseProjectId(): string | null {
   const fromEnv =
@@ -31,14 +30,18 @@ function resolveFirebaseProjectId(): string | null {
 let cachedAuth: Auth | null = null;
 
 /**
- * Lazily initializes Firebase Admin Auth only when Google Sign-In is invoked.
- * Returns null if no project ID is configured so email/password authentication
- * never fails on external hosts like Vercel.
+ * Lazily imports and initializes Firebase Admin Auth ONLY when Google Sign-In
+ * is invoked. This keeps `firebase-admin` off the serverless cold-start path
+ * so email/password login never crashes on Vercel or Node 20/22 runtimes.
  */
-export function getAdminAuth(): Auth | null {
+export async function getAdminAuth(): Promise<Auth | null> {
   if (cachedAuth) return cachedAuth;
   try {
     const projectId = resolveFirebaseProjectId();
+    const [{ getApp, getApps, initializeApp }, { getAuth }] = await Promise.all([
+      import('firebase-admin/app'),
+      import('firebase-admin/auth'),
+    ]);
     if (!projectId && !getApps().length) {
       return null;
     }
