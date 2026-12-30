@@ -22,8 +22,10 @@ export function ProgressBar({
   heightClass = 'h-2.5',
   ariaLabel = 'Progress',
 }: ProgressBarProps) {
-  const safePercent =
-    value === null ? 0 : Math.max(0, Math.min(100, Math.round((value / max) * 100)))
+  const isUnassessed = value === null || !Number.isFinite(value)
+  const safePercent = isUnassessed
+    ? 0
+    : Math.max(0, Math.min(100, Math.round((value / max) * 100)))
 
   return (
     <div
@@ -31,13 +33,20 @@ export function ProgressBar({
       aria-label={ariaLabel}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value === null ? undefined : safePercent}
-      className={`w-full overflow-hidden rounded-full bg-[#E9DFFF] dark:bg-[#2F2957] ${heightClass}`}
+      aria-valuenow={isUnassessed ? undefined : safePercent}
+      aria-valuetext={isUnassessed ? 'Not Yet Assessed' : `${safePercent}%`}
+      className={`w-full overflow-hidden rounded-full ${
+        isUnassessed
+          ? 'border border-dashed border-border-strong bg-surface-muted/60 dark:border-[#3D3868]'
+          : 'bg-[#E9DFFF] dark:bg-[#2F2957]'
+      } ${heightClass}`}
     >
-      <div
-        className={`h-full rounded-full transition-all duration-300 ${FILL_CLASSES[tone]}`}
-        style={{ width: `${safePercent}%` }}
-      />
+      {!isUnassessed && (
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${FILL_CLASSES[tone]}`}
+          style={{ width: `${safePercent}%` }}
+        />
+      )}
     </div>
   )
 }

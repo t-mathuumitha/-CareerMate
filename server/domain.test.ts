@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifySkillStatus,
+  computeMeetsTarget,
+  computeNextStreakDays,
   computeIndustrySkillMatch,
+  aggregateSkillEvidence,
   computeCareerReadinessScore,
   calculateFrameworkWeights,
   extractSkillsFromText,
@@ -32,21 +35,81 @@ test('classifySkillStatus maps thresholds accurately and preserves null as not_y
   assert.equal(classifySkillStatus(65), 'good');
   assert.equal(classifySkillStatus(50), 'needs_improvement');
   assert.equal(classifySkillStatus(40), 'needs_improvement');
-  assert.equal(classifySkillStatus(39.9), 'missing_skill');
-  assert.equal(classifySkillStatus(0), 'missing_skill');
+  assert.equal(classifySkillStatus(39.9), 'needs_improvement');
+  assert.equal(classifySkillStatus(0), 'needs_improvement');
+});
+
+test('computeMeetsTarget evaluates target independently from fixed proficiency tiers', () => {
+  assert.equal(computeMeetsTarget(null, 75), null);
+  assert.equal(computeMeetsTarget(70, 75), false);
+  assert.equal(classifySkillStatus(70), 'good');
+  assert.equal(computeMeetsTarget(75, 75), true);
+  assert.equal(computeMeetsTarget(82, 85), false);
+  assert.equal(classifySkillStatus(82), 'strong');
+});
+
+test('computeNextStreakDays handles same-day, consecutive-day, and gap resets', () => {
+  assert.equal(computeNextStreakDays(null, 0, '2026-12-29'), 1);
+  assert.equal(computeNextStreakDays('2026-12-29', 4, '2026-12-29'), 4);
+  assert.equal(computeNextStreakDays('2026-12-28', 4, '2026-12-29'), 5);
+  assert.equal(computeNextStreakDays('2026-12-25', 4, '2026-12-29'), 1);
 });
 
 test('computeIndustrySkillMatch returns null when no assessed pairs exist', () => {
   assert.equal(computeIndustrySkillMatch([]), null);
+  assert.equal(computeIndustrySkillMatch([[null, 0.9], [0, 0.8]]), null);
 });
 
-test('computeIndustrySkillMatch computes weighted average across assessed skills only', () => {
-  // Skill A: weight 20, score 1.0; Skill B: weight 10, score 0.5 -> (20 + 5)/30 = 83.33%
+test('computeIndustrySkillMatch computes weighted average across assessed skills with positive approved weights only', () => {
+  // Skill A: weight 20, score 1.0; Skill B: weight 10, score 0.5; Skill C: null weight excluded
   const match = computeIndustrySkillMatch([
     [20, 1.0],
     [10, 0.5],
+    [null, 0.0],
+    [0, 0.0],
   ]);
   assert.equal(match, 83.33);
+});
+
+test('aggregateSkillEvidence keeps latest non-null evidence per skill across full and category attempts', () => {
+  const aggregated = aggregateSkillEvidence([
+    {
+      id: 1,
+      attempt_id: 101,
+      evaluated_at: '2026-12-01T10:00:00.000Z',
+      attempt_scope: 'full',
+      objective_score_pct: 60,
+      scenario_score_pct: 70,
+      skill_results: [
+        { skill_id: 1, questions_total: 2, questions_correct: 1, score_pct: 50 },
+        { skill_id: 2, questions_total: 2, questions_correct: 2, score_pct: 100 },
+        { skill_id: 3, questions_total: 0, questions_correct: 0, score_pct: null },
+      ],
+    },
+    {
+      id: 2,
+      attempt_id: 102,
+      evaluated_at: '2026-12-05T10:00:00.000Z',
+      attempt_scope: 'category',
+      objective_score_pct: 90,
+      scenario_score_pct: null,
+      skill_results: [
+        { skill_id: 1, questions_total: 2, questions_correct: 2, score_pct: 100 },
+        { skill_id: 2, questions_total: 0, questions_correct: 0, score_pct: null },
+      ],
+    },
+  ]);
+
+  assert.equal(aggregated.bySkillId.get(1)?.score_pct, 100);
+  assert.equal(aggregated.bySkillId.get(1)?.source_attempt_id, 102);
+  assert.equal(aggregated.bySkillId.get(1)?.attempt_scope, 'category');
+  assert.equal(aggregated.bySkillId.get(2)?.score_pct, 100);
+  assert.equal(aggregated.bySkillId.get(2)?.source_attempt_id, 101);
+  assert.equal(aggregated.bySkillId.get(3), undefined);
+  assert.equal(aggregated.latestObjectiveScorePct, 90);
+  assert.equal(aggregated.latestScenarioScorePct, 70);
+  assert.equal(aggregated.latestScenarioAttemptId, 101);
+  assert.deepEqual(aggregated.evidenceAttemptIds.sort(), [101, 102]);
 });
 
 test('computeCareerReadinessScore returns null when industrySkillMatchPct is null', () => {
@@ -73,6 +136,21 @@ test('computeCareerReadinessScore applies exact 60/25/15 split', () => {
   assert.equal(breakdown.weighted_proficiency_component, 48);
   assert.equal(breakdown.category_coverage_component, 25);
   assert.equal(breakdown.scenario_roadmap_component, 9.6);
+});
+
+test('computeCareerReadinessScore excludes scenario and re-normalizes when scenarioScorePct is null', () => {
+  const { score, breakdown } = computeCareerReadinessScore({
+    industrySkillMatchPct: 80,
+    assessedCategories: 7,
+    totalCategories: 7,
+    scenarioScorePct: null,
+    roadmapCompletionPct: 50,
+  });
+  // activeWeightSum = 0.60 + 0.25 + 0.045 = 0.895
+  // (0.60*80 + 0.25*100 + 0.045*50) / 0.895 = (48 + 25 + 2.25) / 0.895 = 75.25 / 0.895 = 84.08
+  assert.equal(score, 84.08);
+  assert.equal(breakdown.scenario_score_pct, 'not_yet_assessed');
+  assert.equal(breakdown.scenario_component_status, 'excluded_no_evidence');
 });
 
 test('calculateFrameworkWeights normalizes approved extractions to ~100%', () => {
@@ -506,14 +584,16 @@ test('buildPersonalizedRoadmapPlan differentiates students and orders foundation
   // Student A starts with missing SQL (Data Analyst rationale); Student B starts with missing foundational Manual Testing before advanced Selenium
   assert.equal(planA[0].skill_id, 1);
   assert.equal(planA[0].phase_order, 1);
+  assert.equal(planA[0].phase_label, 'Critical Foundations');
+  assert.equal(planA[0].current_competency, 'needs_improvement');
   assert.ok(planA[0].why_important.includes('Data Analyst'));
   assert.ok(!planA[0].why_important.toLowerCase().includes('qa workflow'));
   assert.equal(planA[1].phase_label, 'Core Skill Development');
   assert.equal(planA[2].phase_label, 'Coverage Expansion');
   assert.equal(planA[3].phase_label, 'Mastery & Polish');
 
-  assert.equal(planB[0].skill_id, 3); // basic missing before advanced missing
-  assert.equal(planB[1].skill_id, 2); // advanced missing second
+  assert.equal(planB[0].skill_id, 3); // basic <40% needs_improvement before advanced <40%
+  assert.equal(planB[1].skill_id, 2); // advanced <40% second
   assert.ok(planB[0].why_important.includes('Software Tester'));
   assert.equal(planB[0].practical_tasks.length, 3);
   assert.ok(planB[0].learning_activities.length >= 3);

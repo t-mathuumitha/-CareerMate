@@ -463,7 +463,7 @@ resumeRouter.post('/:resumeId/analyze', async (req: AuthRequest, res: Response) 
         normalized_name: skill.normalized_name,
         category_name: gapItem?.category_name ?? 'General',
         skill_type: skill.skill_type === 'professional' ? 'professional' : 'technical',
-        industry_weight: gapItem?.industry_weight ?? 5,
+        industry_weight: gapItem?.industry_weight ?? 0,
         target_score_pct: skill.target_score_pct,
         synonyms,
         assessment_status: (gapItem?.assessment_status ?? 'not_yet_assessed') as AssessmentStatus,

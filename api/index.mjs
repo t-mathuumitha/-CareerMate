@@ -12,7 +12,7 @@ import express3 from "express";
 
 // server/dbPersistence.ts
 import crypto3 from "node:crypto";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 // src/db/index.ts
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -327,8 +327,8 @@ var assessmentResults = pgTable(
     evaluatedAt: text("evaluated_at").notNull(),
     durationSeconds: integer("duration_seconds"),
     overallScorePct: doublePrecision("overall_score_pct").notNull(),
-    objectiveScorePct: doublePrecision("objective_score_pct").notNull(),
-    scenarioScorePct: doublePrecision("scenario_score_pct").notNull(),
+    objectiveScorePct: doublePrecision("objective_score_pct"),
+    scenarioScorePct: doublePrecision("scenario_score_pct"),
     correctCount: integer("correct_count").notNull(),
     totalQuestions: integer("total_questions").notNull(),
     answeredCount: integer("answered_count").notNull(),
@@ -690,8 +690,10 @@ var mockInterviewQuestions = pgTable(
 
 // src/db/index.ts
 var getConnectionString = () => {
-  const value = process.env["DATABASE_URL"]?.trim();
-  return value || void 0;
+  const raw = process.env["DATABASE_URL"]?.trim();
+  if (!raw) return void 0;
+  const unquoted = raw.startsWith('"') && raw.endsWith('"') || raw.startsWith("'") && raw.endsWith("'") ? raw.slice(1, -1).trim() : raw;
+  return unquoted || void 0;
 };
 var isDatabaseConfigured = () => Boolean(
   getConnectionString() || process.env["SQL_HOST"] && process.env["SQL_USER"] && process.env["SQL_PASSWORD"] && process.env["SQL_DB_NAME"]
@@ -746,8 +748,8 @@ var db = drizzle(pool, { schema: schema_exports });
 // server/domain.ts
 import crypto from "node:crypto";
 var METHODOLOGY_NOTE = "Weight = 0.50 * FrequencyNorm + 0.30 * RecencyNorm + 0.20 * EmphasisNorm. Normalized across active role skills to sum to 100%.";
-var CAREER_READINESS_METHODOLOGY_DOC = "Career Readiness Score (/100) is computed separately from Industry Skill Match (%): 60% assessed industry-weighted skill proficiency + 25% competency category assessment coverage + 15% scenario application & completed roadmap progress (70/30 split). Unassessed skills remain 'Not Yet Assessed' (NULL) and are never treated as zero.";
-var SCORING_METHODOLOGY_VERSION = "v1.0-weighted-2026";
+var CAREER_READINESS_METHODOLOGY_DOC = "Career Readiness Score (/100) is computed separately from Industry Skill Match (%): 60% assessed industry-weighted skill proficiency + 25% competency category assessment coverage + 15% scenario application & completed roadmap progress (70/30 split; when scenario questions are unassessed, the scenario sub-component is excluded and remaining weights re-normalized). Fixed proficiency tiers: 80\u2013100% Strong, 65\u201379% Good, 0\u201364% Needs Improvement. A separate meets_target indicator compares each score against the skill's industry target. Unassessed skills and unanswered questions remain 'Not Yet Assessed' (NULL) and are never treated as zero.";
+var SCORING_METHODOLOGY_VERSION = "v1.1-evidence-aggregated-2026";
 function round2(n) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -762,21 +764,80 @@ function classifySkillStatus(scorePct) {
   if (scorePct === null || Number.isNaN(scorePct)) return "not_yet_assessed";
   if (scorePct >= 80) return "strong";
   if (scorePct >= 65) return "good";
-  if (scorePct >= 40) return "needs_improvement";
-  return "missing_skill";
+  return "needs_improvement";
+}
+function computeMeetsTarget(scorePct, targetScorePct) {
+  if (scorePct === null || Number.isNaN(scorePct)) return null;
+  return scorePct >= targetScorePct;
+}
+function computeNextStreakDays(lastActivityDate, currentStreak, todayIsoDate) {
+  if (lastActivityDate === todayIsoDate) {
+    return currentStreak;
+  }
+  if (!lastActivityDate) {
+    return 1;
+  }
+  const todayMs = Date.parse(`${todayIsoDate}T00:00:00.000Z`);
+  const lastMs = Date.parse(`${lastActivityDate}T00:00:00.000Z`);
+  if (Number.isNaN(todayMs) || Number.isNaN(lastMs)) {
+    return 1;
+  }
+  const diffDays = Math.round((todayMs - lastMs) / 864e5);
+  if (diffDays === 1) {
+    return Math.max(1, currentStreak) + 1;
+  }
+  return 1;
 }
 function computeIndustrySkillMatch(assessedPairs) {
   if (assessedPairs.length === 0) return null;
-  const positive = assessedPairs.filter(([w]) => w > 0);
-  let pct;
-  if (positive.length > 0) {
-    const totalW = positive.reduce((sum, [w]) => sum + w, 0);
-    const weightedSum = positive.reduce((sum, [w, s]) => sum + w * s, 0);
-    pct = weightedSum / totalW * 100;
-  } else {
-    pct = assessedPairs.reduce((sum, [, s]) => sum + s, 0) / assessedPairs.length * 100;
+  const positive = assessedPairs.filter(
+    (pair) => pair[0] !== null && pair[0] > 0
+  );
+  if (positive.length === 0) return null;
+  const totalW = positive.reduce((sum, [w]) => sum + w, 0);
+  const weightedSum = positive.reduce((sum, [w, s]) => sum + w * s, 0);
+  return round2(weightedSum / totalW * 100);
+}
+function aggregateSkillEvidence(results) {
+  const sortedNewestFirst = [...results].sort(
+    (a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id
+  );
+  const bySkillId = /* @__PURE__ */ new Map();
+  const evidenceAttemptIdSet = /* @__PURE__ */ new Set();
+  let latestObjectiveScorePct = null;
+  let latestScenarioScorePct = null;
+  let latestScenarioAttemptId = null;
+  for (const res of sortedNewestFirst) {
+    if (latestObjectiveScorePct === null && res.objective_score_pct !== null && !Number.isNaN(res.objective_score_pct)) {
+      latestObjectiveScorePct = round2(res.objective_score_pct);
+    }
+    if (latestScenarioScorePct === null && res.scenario_score_pct !== null && !Number.isNaN(res.scenario_score_pct)) {
+      latestScenarioScorePct = round2(res.scenario_score_pct);
+      latestScenarioAttemptId = res.attempt_id;
+    }
+    for (const sr of res.skill_results) {
+      if (bySkillId.has(sr.skill_id)) continue;
+      if (sr.score_pct === null || Number.isNaN(sr.score_pct)) continue;
+      if (sr.questions_total <= 0) continue;
+      bySkillId.set(sr.skill_id, {
+        skill_id: sr.skill_id,
+        score_pct: round2(sr.score_pct),
+        questions_total: sr.questions_total,
+        questions_correct: sr.questions_correct,
+        source_attempt_id: res.attempt_id,
+        assessed_at: res.evaluated_at,
+        attempt_scope: res.attempt_scope ?? "full"
+      });
+      evidenceAttemptIdSet.add(res.attempt_id);
+    }
   }
-  return round2(pct);
+  return {
+    bySkillId,
+    evidenceAttemptIds: Array.from(evidenceAttemptIdSet),
+    latestObjectiveScorePct,
+    latestScenarioScorePct,
+    latestScenarioAttemptId
+  };
 }
 function computeCareerReadinessScore(params) {
   const {
@@ -786,7 +847,8 @@ function computeCareerReadinessScore(params) {
     scenarioScorePct,
     roadmapCompletionPct
   } = params;
-  const formula = "0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.15 * (0.70 * Scenario + 0.30 * Roadmap)";
+  const hasScenario = scenarioScorePct !== null && !Number.isNaN(scenarioScorePct);
+  const formula = hasScenario ? "0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.15 * (0.70 * Scenario + 0.30 * Roadmap)" : "(0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.045 * Roadmap) / 0.895 (scenario excluded: not yet assessed)";
   if (industrySkillMatchPct === null) {
     return {
       score: null,
@@ -796,16 +858,31 @@ function computeCareerReadinessScore(params) {
         scenario_roadmap_component: 0,
         assessed_categories: 0,
         total_categories: totalCategories,
+        scenario_score_pct: hasScenario ? round2(scenarioScorePct) : "not_yet_assessed",
+        scenario_component_status: hasScenario ? "assessed" : "excluded_no_evidence",
+        roadmap_completion_pct: round2(roadmapCompletionPct),
         formula
       }
     };
   }
   const coveragePct = totalCategories > 0 ? assessedCategories / totalCategories * 100 : 0;
-  const profComp = 0.6 * industrySkillMatchPct;
-  const covComp = 0.25 * coveragePct;
-  const appliedPct = 0.7 * scenarioScorePct + 0.3 * roadmapCompletionPct;
-  const appComp = 0.15 * appliedPct;
-  const totalScore = Math.min(100, Math.max(0, profComp + covComp + appComp));
+  let profComp;
+  let covComp;
+  let appComp;
+  let totalScore;
+  if (hasScenario) {
+    profComp = 0.6 * industrySkillMatchPct;
+    covComp = 0.25 * coveragePct;
+    const appliedPct = 0.7 * scenarioScorePct + 0.3 * roadmapCompletionPct;
+    appComp = 0.15 * appliedPct;
+    totalScore = Math.min(100, Math.max(0, profComp + covComp + appComp));
+  } else {
+    const activeWeightSum = 0.6 + 0.25 + 0.15 * 0.3;
+    profComp = 0.6 / activeWeightSum * industrySkillMatchPct;
+    covComp = 0.25 / activeWeightSum * coveragePct;
+    appComp = 0.15 * 0.3 / activeWeightSum * roadmapCompletionPct;
+    totalScore = Math.min(100, Math.max(0, profComp + covComp + appComp));
+  }
   return {
     score: round2(totalScore),
     breakdown: {
@@ -815,7 +892,8 @@ function computeCareerReadinessScore(params) {
       assessed_categories: assessedCategories,
       total_categories: totalCategories,
       coverage_pct: round2(coveragePct),
-      scenario_score_pct: round2(scenarioScorePct),
+      scenario_score_pct: hasScenario ? round2(scenarioScorePct) : "not_yet_assessed",
+      scenario_component_status: hasScenario ? "assessed" : "excluded_no_evidence",
       roadmap_completion_pct: round2(roadmapCompletionPct),
       formula
     }
@@ -1003,16 +1081,17 @@ function buildExplanationForSkill(params) {
     return `${skillName} has not yet been assessed in your completed attempts. It is excluded from your match denominator rather than scored as zero.`;
   }
   const gap = round2(industryTargetPct - studentScorePct);
+  const targetNote = gap > 0 ? `${gap}% below the ${round2(industryTargetPct)}% industry target` : `meets the ${round2(industryTargetPct)}% industry target`;
   if (status === "strong") {
-    return `Strong demonstrated proficiency (${round2(studentScorePct)}%) meeting or exceeding the ${round2(industryTargetPct)}% industry target for ${skillName}.`;
+    return `Strong demonstrated proficiency (${round2(studentScorePct)}%) in ${skillName} \u2014 ${targetNote}.`;
   }
   if (status === "good") {
-    return `Solid foundation (${round2(studentScorePct)}%) in ${skillName}. ${gap > 0 ? `Only ${gap}% remains to hit the ${round2(industryTargetPct)}% benchmark.` : "Meets industry benchmark."}`;
+    return `Good foundation (${round2(studentScorePct)}%) in ${skillName} \u2014 ${targetNote}.`;
   }
-  if (status === "needs_improvement") {
-    return `Demonstrated ${round2(studentScorePct)}% vs ${round2(industryTargetPct)}% target (${gap > 0 ? `${gap}% gap` : "close"}). Focus on guided practice for ${skillName}.`;
+  if (status === "missing_skill" || studentScorePct < 40) {
+    return `High-priority improvement area (Needs Improvement): ${round2(studentScorePct)}% demonstrated \u2014 ${targetNote}. Start with fundamentals for ${skillName}.`;
   }
-  return `Priority skill gap: ${round2(studentScorePct)}% demonstrated vs ${round2(industryTargetPct)}% target (${gap}% gap). Start with fundamentals for ${skillName}.`;
+  return `Needs Improvement: ${round2(studentScorePct)}% demonstrated \u2014 ${targetNote}. Focus on guided practice for ${skillName}.`;
 }
 function gradeResourceQuiz(params) {
   const { questions: questions2, answers, previousBestPct, alreadyPassed } = params;
@@ -1207,8 +1286,8 @@ function competencyLevelRank(level) {
   if (norm === "advanced" || norm === "senior" || norm === "expert") return 3;
   return 2;
 }
-function classifyRoadmapPhase(status) {
-  if (status === "missing_skill") {
+function classifyRoadmapPhase(status, currentScorePct) {
+  if (status === "missing_skill" || status === "needs_improvement" && currentScorePct !== null && currentScorePct !== void 0 && currentScorePct < 40) {
     return { phaseOrder: 1, phaseLabel: "Critical Foundations" };
   }
   if (status === "needs_improvement") {
@@ -1236,17 +1315,17 @@ function buildSkillImportanceRationale(params) {
     targetScorePct,
     status
   } = params;
-  const weightText = `${round2(industryWeight)}% industry weight`;
-  if (status === "missing_skill" && studentScorePct !== null) {
+  const weightText = industryWeight > 0 ? `${round2(industryWeight)}% industry weight` : "pending approved industry weight";
+  if ((status === "missing_skill" || status === "needs_improvement" && studentScorePct !== null && studentScorePct < 40) && studentScorePct !== null) {
     const gap = round2(Math.max(0, targetScorePct - studentScorePct));
     return `${skillName} (${categoryName}) carries ${weightText} for ${careerRoleTitle} roles. Your assessed score (${round2(studentScorePct)}%) is ${gap}% below the ${round2(targetScorePct)}% target, making it an essential foundation to close first.`;
   }
   if (status === "needs_improvement" && studentScorePct !== null) {
     const gap = round2(Math.max(0, targetScorePct - studentScorePct));
-    return `Employers hiring for ${careerRoleTitle} weight ${skillName} at ${weightText}. Lifting your score from ${round2(studentScorePct)}% to ${round2(targetScorePct)}% closes a ${gap}% gap in ${categoryName}.`;
+    return `Employers hiring for ${careerRoleTitle} track ${skillName} (${weightText}). Lifting your score from ${round2(studentScorePct)}% to ${round2(targetScorePct)}% closes a ${gap}% gap in ${categoryName}.`;
   }
   if (status === "not_yet_assessed") {
-    return `${skillName} (${weightText}) has not been evaluated in your latest ${careerRoleTitle} assessment. Studying and assessing it removes blind spots and expands your readiness coverage.`;
+    return `${skillName} (${weightText}) has not been evaluated in your completed ${careerRoleTitle} assessments. Studying and assessing it removes blind spots and expands your readiness coverage.`;
   }
   if (studentScorePct !== null) {
     return `You already show solid capability in ${skillName} (${round2(studentScorePct)}% vs ${round2(targetScorePct)}% target, ${weightText}). Polishing it cements your advantage for ${careerRoleTitle} interviews.`;
@@ -1299,8 +1378,17 @@ function buildLearningActivitiesForSkill(params) {
   return steps;
 }
 function buildPracticalTasksForSkill(params) {
-  const { skillId, skillName, categoryName, careerRoleTitle, status, resourceTitle } = params;
-  const focusVerb = status === "missing_skill" ? "Draft foundational" : status === "needs_improvement" ? "Refactor and improve" : status === "not_yet_assessed" ? "Explore and document" : "Deliver a portfolio-ready";
+  const {
+    skillId,
+    skillName,
+    categoryName,
+    careerRoleTitle,
+    status,
+    currentScorePct,
+    resourceTitle
+  } = params;
+  const isCritical = status === "missing_skill" || status === "needs_improvement" && currentScorePct !== null && currentScorePct !== void 0 && currentScorePct < 40;
+  const focusVerb = isCritical ? "Draft foundational" : status === "needs_improvement" ? "Refactor and improve" : status === "not_yet_assessed" ? "Explore and document" : "Deliver a portfolio-ready";
   return [
     {
       id: `s${skillId}-t1`,
@@ -1318,8 +1406,11 @@ function buildPracticalTasksForSkill(params) {
 }
 function buildPersonalizedRoadmapPlan(params) {
   const { careerRoleTitle, skills: skills2 } = params;
-  const missing = skills2.filter((s) => s.assessment_status === "missing_skill");
-  const weak = skills2.filter((s) => s.assessment_status === "needs_improvement");
+  const isCriticalFoundation = (s) => s.assessment_status === "missing_skill" || s.assessment_status === "needs_improvement" && s.student_score_pct !== null && s.student_score_pct < 40;
+  const missing = skills2.filter(isCriticalFoundation);
+  const weak = skills2.filter(
+    (s) => s.assessment_status === "needs_improvement" && !isCriticalFoundation(s)
+  );
   const unassessed = skills2.filter((s) => s.assessment_status === "not_yet_assessed");
   const strengths = skills2.filter((s) => s.assessment_status === "good" || s.assessment_status === "strong").sort((a, b) => (b.gap_value ?? -100) - (a.gap_value ?? -100) || b.industry_weight - a.industry_weight);
   const sortFoundationalFirst = (a, b) => {
@@ -1330,17 +1421,24 @@ function buildPersonalizedRoadmapPlan(params) {
   };
   missing.sort(sortFoundationalFirst);
   weak.sort(sortFoundationalFirst);
-  unassessed.sort(sortFoundationalFirst);
+  unassessed.sort((a, b) => {
+    if (b.industry_weight !== a.industry_weight) return b.industry_weight - a.industry_weight;
+    return competencyLevelRank(a.target_competency_level) - competencyLevelRank(b.target_competency_level);
+  });
   const requiredCount = missing.length + weak.length + unassessed.length;
   const polishSlice = requiredCount === 0 ? strengths.slice(0, 4) : strengths.slice(0, 2);
   const selected = [...missing, ...weak, ...unassessed, ...polishSlice];
   return selected.map((item, idx) => {
-    const { phaseOrder, phaseLabel } = classifyRoadmapPhase(item.assessment_status);
+    const isCritical = isCriticalFoundation(item);
+    const { phaseOrder, phaseLabel } = classifyRoadmapPhase(
+      item.assessment_status,
+      item.student_score_pct
+    );
     let priority = "low";
     let targetComp = "strong";
     let xp = 35;
     let estHours = 2;
-    if (item.assessment_status === "missing_skill") {
+    if (isCritical) {
       priority = "high";
       targetComp = "good";
       xp = 60;
@@ -1371,6 +1469,7 @@ function buildPersonalizedRoadmapPlan(params) {
       categoryName: item.category_name,
       careerRoleTitle,
       status: item.assessment_status,
+      currentScorePct: item.student_score_pct,
       resourceTitle: item.resource_title
     });
     const whyImportant = buildSkillImportanceRationale({
@@ -3096,26 +3195,35 @@ var CareerMateStore = class {
         approvedWeights.set(w.skill_id, w);
       }
     }
-    const latestResult = [...this.results].filter((r) => r.user_id === userId && r.career_role_id === role.id).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id)[0] ?? null;
-    const scoreBySkill = /* @__PURE__ */ new Map();
-    if (latestResult) {
-      for (const sr of latestResult.skill_results) {
-        scoreBySkill.set(sr.skill_id, sr);
-      }
-    }
+    const roleResults = [...this.results].filter((r) => r.user_id === userId && r.career_role_id === role.id).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
+    const latestResult = roleResults[0] ?? null;
+    const attemptsById = new Map(this.attempts.map((a) => [a.id, a]));
+    const aggregated = aggregateSkillEvidence(
+      roleResults.map((r) => ({
+        id: r.id,
+        attempt_id: r.attempt_id,
+        evaluated_at: r.evaluated_at,
+        attempt_scope: attemptsById.get(r.attempt_id)?.category_id ? "category" : "full",
+        objective_score_pct: r.objective_score_pct,
+        scenario_score_pct: r.scenario_score_pct,
+        skill_results: r.skill_results
+      }))
+    );
     const assessedPairs = [];
     const skillComparisons = roleSkills.map((skill) => {
       const cat = roleCategories.find((c) => c.id === skill.category_id);
       const wRec = approvedWeights.get(skill.id);
-      const weight = wRec ? wRec.normalized_weight : 5;
-      const sr = scoreBySkill.get(skill.id);
-      const studentScorePct = sr && sr.score_pct !== null ? round2(sr.score_pct) : null;
+      const weight = wRec ? round2(wRec.normalized_weight) : null;
+      const weightStatus = wRec !== void 0 ? "approved" : "pending_approval";
+      const ev = aggregated.bySkillId.get(skill.id) ?? null;
+      const studentScorePct = ev ? round2(ev.score_pct) : null;
       const status = classifySkillStatus(studentScorePct);
+      const meetsTarget = computeMeetsTarget(studentScorePct, skill.target_score_pct);
       const gapValue = studentScorePct !== null ? round2(skill.target_score_pct - studentScorePct) : null;
-      if (studentScorePct !== null) {
+      if (studentScorePct !== null && weight !== null && weight > 0) {
         assessedPairs.push([weight, studentScorePct / 100]);
       }
-      const priorityScore = studentScorePct === null ? round2(weight * 0.65) : round2(Math.max(0, skill.target_score_pct - studentScorePct) * (weight / 10));
+      const priorityScore = studentScorePct === null ? 0 : weight !== null ? round2(Math.max(0, skill.target_score_pct - studentScorePct) * (weight / 10)) : round2(Math.max(0, skill.target_score_pct - studentScorePct));
       return {
         skill_id: skill.id,
         skill_name: skill.name,
@@ -3124,10 +3232,15 @@ var CareerMateStore = class {
         skill_type: skill.skill_type,
         student_score_pct: studentScorePct,
         industry_target_pct: round2(skill.target_score_pct),
-        industry_weight: round2(weight),
+        industry_weight: weight,
+        weight_status: weightStatus,
         gap_value: gapValue,
+        meets_target: meetsTarget,
         assessment_status: status,
         priority_score: priorityScore,
+        source_attempt_id: ev?.source_attempt_id ?? null,
+        assessed_at: ev?.assessed_at ?? null,
+        attempt_scope: ev?.attempt_scope ?? null,
         explanation: buildExplanationForSkill({
           skillName: skill.name,
           studentScorePct,
@@ -3149,7 +3262,8 @@ var CareerMateStore = class {
     const categoryComparisons = roleCategories.map((cat) => {
       const catSkills = skillComparisons.filter((s) => s.category_id === cat.id);
       const assessed = catSkills.filter((s) => s.student_score_pct !== null);
-      const avgTarget = catSkills.length > 0 ? round2(catSkills.reduce((sum, s) => sum + s.industry_target_pct, 0) / catSkills.length) : 75;
+      const fullTarget = catSkills.length > 0 ? round2(catSkills.reduce((sum, s) => sum + s.industry_target_pct, 0) / catSkills.length) : 75;
+      const avgTarget = assessed.length > 0 ? round2(assessed.reduce((sum, s) => sum + s.industry_target_pct, 0) / assessed.length) : fullTarget;
       const avgScore = assessed.length > 0 ? round2(
         assessed.reduce((sum, s) => sum + (s.student_score_pct ?? 0), 0) / assessed.length
       ) : null;
@@ -3159,7 +3273,11 @@ var CareerMateStore = class {
         category_type: cat.category_type,
         student_score_pct: avgScore,
         industry_requirement_pct: avgTarget,
+        category_full_target_pct: fullTarget,
+        assessed_skills_count: assessed.length,
+        total_skills_count: catSkills.length,
         delta: avgScore !== null ? round2(avgScore - avgTarget) : null,
+        meets_target: avgScore !== null ? avgScore >= avgTarget : null,
         status: classifySkillStatus(avgScore)
       };
     });
@@ -3173,7 +3291,7 @@ var CareerMateStore = class {
       industrySkillMatchPct,
       assessedCategories,
       totalCategories: roleCategories.length,
-      scenarioScorePct: latestResult?.scenario_score_pct ?? 0,
+      scenarioScorePct: aggregated.latestScenarioScorePct,
       roadmapCompletionPct
     });
     const strengths = skillComparisons.filter(
@@ -3188,15 +3306,20 @@ var CareerMateStore = class {
     const unassessedSkills = skillComparisons.filter(
       (s) => s.assessment_status === "not_yet_assessed"
     );
-    const priorityGaps = [...missingSkills, ...weaknesses, ...unassessedSkills].sort(
-      (a, b) => b.priority_score - a.priority_score
+    const priorityGaps = [...missingSkills, ...weaknesses].sort(
+      (a, b) => b.priority_score - a.priority_score || (b.industry_weight ?? -1) - (a.industry_weight ?? -1)
+    );
+    const unassessedPriorities = [...unassessedSkills].sort(
+      (a, b) => (b.industry_weight ?? -1) - (a.industry_weight ?? -1) || a.skill_name.localeCompare(b.skill_name)
     );
     return {
       career_role_id: role.id,
       career_role_title: role.title,
-      has_assessment_evidence: latestResult !== null,
+      has_assessment_evidence: aggregated.bySkillId.size > 0,
       latest_attempt_id: latestResult?.attempt_id ?? null,
       assessment_date: latestResult?.evaluated_at ?? null,
+      evidence_attempt_ids: aggregated.evidenceAttemptIds,
+      scoring_methodology_version: SCORING_METHODOLOGY_VERSION,
       industry_skill_match_pct: industrySkillMatchPct,
       career_readiness_score: readiness.score,
       readiness_breakdown: readiness.breakdown,
@@ -3207,11 +3330,15 @@ var CareerMateStore = class {
       weaknesses,
       missing_skills: missingSkills,
       unassessed_skills: unassessedSkills,
+      unassessed_priorities: unassessedPriorities,
       priority_gaps: priorityGaps,
       methodology_notes: CAREER_READINESS_METHODOLOGY_DOC
     };
   }
   gradeAndFinalizeAttempt(attempt) {
+    if (attempt.status !== "in_progress") {
+      throw new Error(`Cannot submit assessment attempt in status '${attempt.status}'.`);
+    }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const attemptQuestions = attempt.question_ids.map((qid) => this.questions.find((q) => q.id === qid)).filter((q) => q !== void 0);
     const ansByQ = /* @__PURE__ */ new Map();
@@ -3219,55 +3346,81 @@ var CareerMateStore = class {
       if (a.attempt_id === attempt.id) ansByQ.set(a.question_id, a);
     }
     let correctCount = 0;
+    let answeredCount = 0;
     let pointsEarned = 0;
     let pointsPossible = 0;
-    let objCorrect = 0;
-    let objTotal = 0;
-    let scenCorrect = 0;
-    let scenTotal = 0;
+    let objPointsEarned = 0;
+    let objPointsPossible = 0;
+    let scenPointsEarned = 0;
+    let scenPointsPossible = 0;
     const skillBuckets = /* @__PURE__ */ new Map();
     const catBuckets = /* @__PURE__ */ new Map();
     for (const q of attemptQuestions) {
       const ans = ansByQ.get(q.id);
-      const correctOpt = this.options.find((o) => o.question_id === q.id && o.is_correct);
-      const isCorrect = ans?.selected_option_id !== null && ans?.selected_option_id !== void 0 && correctOpt?.id === ans.selected_option_id;
-      pointsPossible += q.points;
-      if (isCorrect) {
-        correctCount += 1;
-        pointsEarned += q.points;
-      }
-      if (q.question_type === "scenario_based") {
-        scenTotal += 1;
-        if (isCorrect) scenCorrect += 1;
-      } else {
-        objTotal += 1;
-        if (isCorrect) objCorrect += 1;
-      }
+      const isAnswered = ans?.selected_option_id !== null && ans?.selected_option_id !== void 0;
       const skill = this.skills.find((s) => s.id === q.skill_id);
       const cat = this.categories.find((c) => c.id === q.category_id);
-      if (skill) {
-        const sb = skillBuckets.get(skill.id) ?? {
-          total: 0,
+      if (skill && !skillBuckets.has(skill.id)) {
+        skillBuckets.set(skill.id, {
+          answered: 0,
           correct: 0,
+          pointsEarned: 0,
+          pointsPossible: 0,
           skill,
           catName: cat?.name ?? "General"
-        };
-        sb.total += 1;
-        if (isCorrect) sb.correct += 1;
-        skillBuckets.set(skill.id, sb);
+        });
       }
-      const cb = catBuckets.get(q.category_id) ?? {
-        total: 0,
-        correct: 0,
-        catName: cat?.name ?? "General"
-      };
-      cb.total += 1;
-      if (isCorrect) cb.correct += 1;
-      catBuckets.set(q.category_id, cb);
+      if (!catBuckets.has(q.category_id)) {
+        catBuckets.set(q.category_id, {
+          answered: 0,
+          correct: 0,
+          pointsEarned: 0,
+          pointsPossible: 0,
+          catName: cat?.name ?? "General"
+        });
+      }
+      if (!isAnswered) {
+        continue;
+      }
+      const correctOpt = this.options.find((o) => o.question_id === q.id && o.is_correct);
+      const isCorrect = correctOpt?.id === ans.selected_option_id;
+      const pts = q.points > 0 ? q.points : 1;
+      answeredCount += 1;
+      pointsPossible += pts;
+      if (isCorrect) {
+        correctCount += 1;
+        pointsEarned += pts;
+      }
+      if (q.question_type === "scenario_based") {
+        scenPointsPossible += pts;
+        if (isCorrect) scenPointsEarned += pts;
+      } else {
+        objPointsPossible += pts;
+        if (isCorrect) objPointsEarned += pts;
+      }
+      if (skill) {
+        const sb = skillBuckets.get(skill.id);
+        sb.answered += 1;
+        sb.pointsPossible += pts;
+        if (isCorrect) {
+          sb.correct += 1;
+          sb.pointsEarned += pts;
+        }
+      }
+      const cb = catBuckets.get(q.category_id);
+      cb.answered += 1;
+      cb.pointsPossible += pts;
+      if (isCorrect) {
+        cb.correct += 1;
+        cb.pointsEarned += pts;
+      }
     }
-    const overallScorePct = pointsPossible > 0 ? round2(pointsEarned / pointsPossible * 100) : 0;
-    const objectiveScorePct = objTotal > 0 ? round2(objCorrect / objTotal * 100) : overallScorePct;
-    const scenarioScorePct = scenTotal > 0 ? round2(scenCorrect / scenTotal * 100) : overallScorePct;
+    if (answeredCount === 0 || pointsPossible <= 0) {
+      throw new Error("Cannot submit assessment without at least one answered question.");
+    }
+    const overallScorePct = round2(pointsEarned / pointsPossible * 100);
+    const objectiveScorePct = objPointsPossible > 0 ? round2(objPointsEarned / objPointsPossible * 100) : null;
+    const scenarioScorePct = scenPointsPossible > 0 ? round2(scenPointsEarned / scenPointsPossible * 100) : null;
     const approvedWeights = /* @__PURE__ */ new Map();
     for (const w of this.weights) {
       if (w.career_role_id === attempt.career_role_id && (w.review_status === "approved" || w.review_status === "overridden")) {
@@ -3277,10 +3430,12 @@ var CareerMateStore = class {
     const assessedPairs = [];
     const skillResults = [];
     for (const [, bucket] of skillBuckets) {
-      const scorePct = bucket.total > 0 ? round2(bucket.correct / bucket.total * 100) : null;
-      const weight = approvedWeights.get(bucket.skill.id) ?? 5;
+      const scorePct = bucket.pointsPossible > 0 ? round2(bucket.pointsEarned / bucket.pointsPossible * 100) : null;
+      const approvedWeight = approvedWeights.get(bucket.skill.id) ?? null;
+      const weight = approvedWeight !== null ? round2(approvedWeight) : null;
       const status = classifySkillStatus(scorePct);
-      if (scorePct !== null) {
+      const meetsTarget = computeMeetsTarget(scorePct, bucket.skill.target_score_pct);
+      if (scorePct !== null && weight !== null && weight > 0) {
         assessedPairs.push([weight, scorePct / 100]);
       }
       skillResults.push({
@@ -3288,11 +3443,12 @@ var CareerMateStore = class {
         skill_name_snapshot: bucket.skill.name,
         category_name_snapshot: bucket.catName,
         target_score_pct_snapshot: round2(bucket.skill.target_score_pct),
-        questions_total: bucket.total,
+        questions_total: bucket.answered,
         questions_correct: bucket.correct,
         score_pct: scorePct,
-        industry_weight_snapshot: round2(weight),
+        industry_weight_snapshot: weight,
         gap_value: scorePct !== null ? round2(bucket.skill.target_score_pct - scorePct) : null,
+        meets_target: meetsTarget,
         assessment_status: status,
         explanation: buildExplanationForSkill({
           skillName: bucket.skill.name,
@@ -3303,13 +3459,13 @@ var CareerMateStore = class {
       });
     }
     const categoryBreakdown = Array.from(catBuckets.entries()).map(([catId, b]) => {
-      const scorePct = b.total > 0 ? round2(b.correct / b.total * 100) : null;
+      const scorePct = b.pointsPossible > 0 ? round2(b.pointsEarned / b.pointsPossible * 100) : null;
       return {
         category_id: catId,
         category_name: b.catName,
         score_pct: scorePct,
         correct_count: b.correct,
-        total_questions: b.total,
+        total_questions: b.answered,
         status: classifySkillStatus(scorePct)
       };
     });
@@ -3333,9 +3489,7 @@ var CareerMateStore = class {
     attempt.status = "submitted";
     attempt.submitted_at = nowIso;
     attempt.duration_seconds = durationSeconds;
-    attempt.answered_count = Array.from(ansByQ.values()).filter(
-      (a) => a.selected_option_id !== null
-    ).length;
+    attempt.answered_count = answeredCount;
     const result = {
       id: this.nextId(),
       attempt_id: attempt.id,
@@ -3348,15 +3502,19 @@ var CareerMateStore = class {
       scenario_score_pct: scenarioScorePct,
       correct_count: correctCount,
       total_questions: attemptQuestions.length,
-      answered_count: attempt.answered_count,
+      answered_count: answeredCount,
       points_earned: pointsEarned,
       points_possible: pointsPossible,
       industry_skill_match_pct: industrySkillMatchPct,
       career_readiness_score: readiness.score,
       scoring_methodology_version: SCORING_METHODOLOGY_VERSION,
-      readiness_breakdown: readiness.breakdown,
+      readiness_breakdown: {
+        ...readiness.breakdown,
+        objective_score_pct: objectiveScorePct !== null ? objectiveScorePct : "not_yet_assessed",
+        attempt_scope: attempt.category_id ? "category" : "full"
+      },
       category_breakdown: categoryBreakdown,
-      calculation_notes: "Unassessed skills are excluded from Industry Skill Match denominator. Career Readiness combines Match (60%), Category Coverage (25%), and Applied/Roadmap (15%).",
+      calculation_notes: "Unanswered questions and unassessed skills are excluded from all scoring denominators (never treated as zero). Objective and scenario scores are null when not answered. Points weighting is applied consistently.",
       xp_awarded: xpAwarded,
       skill_results: skillResults
     };
@@ -3367,7 +3525,11 @@ var CareerMateStore = class {
       profile.current_level = 1 + Math.floor(profile.xp_total / 300);
       const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
       if (profile.last_activity_date !== today) {
-        profile.streak_days = profile.last_activity_date ? profile.streak_days + 1 : 1;
+        profile.streak_days = computeNextStreakDays(
+          profile.last_activity_date,
+          profile.streak_days,
+          today
+        );
         profile.last_activity_date = today;
       }
     }
@@ -3395,7 +3557,7 @@ var CareerMateStore = class {
         target_competency_level: skillRec?.target_competency_level ?? "intermediate",
         student_score_pct: sc.student_score_pct,
         industry_target_pct: sc.industry_target_pct,
-        industry_weight: sc.industry_weight,
+        industry_weight: sc.industry_weight ?? 0,
         gap_value: sc.gap_value,
         assessment_status: sc.assessment_status,
         priority_score: sc.priority_score,
@@ -3627,7 +3789,11 @@ var CareerMateStore = class {
         profile.current_level = 1 + Math.floor(profile.xp_total / 300);
         const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
         if (profile.last_activity_date !== today) {
-          profile.streak_days = profile.last_activity_date ? profile.streak_days + 1 : 1;
+          profile.streak_days = computeNextStreakDays(
+            profile.last_activity_date,
+            profile.streak_days,
+            today
+          );
           profile.last_activity_date = today;
         }
       }
@@ -5681,8 +5847,8 @@ async function loadStoreFromDb(target) {
     evaluated_at: res.evaluatedAt,
     duration_seconds: res.durationSeconds,
     overall_score_pct: res.overallScorePct,
-    objective_score_pct: res.objectiveScorePct,
-    scenario_score_pct: res.scenarioScorePct,
+    objective_score_pct: res.readinessBreakdown?.objective_score_pct === "not_yet_assessed" ? null : res.objectiveScorePct,
+    scenario_score_pct: res.readinessBreakdown?.scenario_component_status === "excluded_no_evidence" ? null : res.scenarioScorePct,
     correct_count: res.correctCount,
     total_questions: res.totalQuestions,
     answered_count: res.answeredCount,
@@ -5986,229 +6152,250 @@ async function persistUserBundle(userId) {
     throw wrapDbError("persistUserBundle", error);
   }
 }
-async function persistAssessmentAttempt(attemptId) {
-  try {
-    const attempt = store.attempts.find((a) => a.id === attemptId);
-    if (!attempt) return;
-    const answers = store.answers.filter((a) => a.attempt_id === attemptId);
-    const result = store.results.find((r) => r.attempt_id === attemptId);
-    const profile = store.profiles.find((p) => p.user_id === attempt.user_id);
-    await db.transaction(async (tx) => {
-      await tx.insert(assessmentAttempts).values({
-        id: attempt.id,
-        userId: attempt.user_id,
-        careerRoleId: attempt.career_role_id,
-        categoryId: attempt.category_id,
-        status: attempt.status,
-        startedAt: attempt.started_at,
-        submittedAt: attempt.submitted_at,
-        durationSeconds: attempt.duration_seconds,
-        totalQuestions: attempt.total_questions,
-        answeredCount: attempt.answered_count,
-        questionIds: attempt.question_ids
+async function writeAssessmentAttemptTx(tx, attemptId) {
+  const attempt = store.attempts.find((a) => a.id === attemptId);
+  if (!attempt) return;
+  const answers = store.answers.filter((a) => a.attempt_id === attemptId);
+  const result = store.results.find((r) => r.attempt_id === attemptId);
+  const profile = store.profiles.find((p) => p.user_id === attempt.user_id);
+  await tx.insert(assessmentAttempts).values({
+    id: attempt.id,
+    userId: attempt.user_id,
+    careerRoleId: attempt.career_role_id,
+    categoryId: attempt.category_id,
+    status: attempt.status,
+    startedAt: attempt.started_at,
+    submittedAt: attempt.submitted_at,
+    durationSeconds: attempt.duration_seconds,
+    totalQuestions: attempt.total_questions,
+    answeredCount: attempt.answered_count,
+    questionIds: attempt.question_ids
+  }).onConflictDoUpdate({
+    target: assessmentAttempts.id,
+    set: {
+      status: attempt.status,
+      submittedAt: attempt.submitted_at,
+      durationSeconds: attempt.duration_seconds,
+      answeredCount: attempt.answered_count,
+      questionIds: attempt.question_ids
+    }
+  });
+  await tx.delete(studentAnswers).where(eq(studentAnswers.attemptId, attemptId));
+  if (answers.length > 0) {
+    await tx.insert(studentAnswers).values(
+      answers.map((ans) => ({
+        attemptId: ans.attempt_id,
+        questionId: ans.question_id,
+        selectedOptionId: ans.selected_option_id,
+        timeSpentSeconds: ans.time_spent_seconds
+      }))
+    );
+  }
+  if (result) {
+    await tx.insert(assessmentResults).values({
+      id: result.id,
+      attemptId: result.attempt_id,
+      userId: result.user_id,
+      careerRoleId: result.career_role_id,
+      evaluatedAt: result.evaluated_at,
+      durationSeconds: result.duration_seconds,
+      overallScorePct: result.overall_score_pct,
+      objectiveScorePct: result.objective_score_pct,
+      scenarioScorePct: result.scenario_score_pct,
+      correctCount: result.correct_count,
+      totalQuestions: result.total_questions,
+      answeredCount: result.answered_count,
+      pointsEarned: result.points_earned,
+      pointsPossible: result.points_possible,
+      industrySkillMatchPct: result.industry_skill_match_pct,
+      careerReadinessScore: result.career_readiness_score,
+      scoringMethodologyVersion: result.scoring_methodology_version,
+      readinessBreakdown: result.readiness_breakdown,
+      categoryBreakdown: result.category_breakdown,
+      calculationNotes: result.calculation_notes,
+      xpAwarded: result.xp_awarded,
+      skillResults: result.skill_results
+    }).onConflictDoNothing({
+      target: assessmentResults.attemptId
+    });
+  }
+  if (profile) {
+    await tx.update(studentProfiles).set({
+      xpTotal: profile.xp_total,
+      currentLevel: profile.current_level,
+      streakDays: profile.streak_days,
+      lastActivityDate: profile.last_activity_date
+    }).where(eq(studentProfiles.userId, profile.user_id));
+  }
+}
+async function writeRoadmapForUserRoleTx(tx, userId, careerRoleId, removedCandidateActivityIds) {
+  const targetRoadmaps = store.roadmaps.filter(
+    (rm) => rm.user_id === userId && (careerRoleId === void 0 || rm.career_role_id === careerRoleId)
+  );
+  if (targetRoadmaps.length === 0) return;
+  for (const rm of targetRoadmaps) {
+    await tx.insert(learningRoadmaps).values({
+      id: rm.id,
+      userId: rm.user_id,
+      careerRoleId: rm.career_role_id,
+      basedOnAttemptId: rm.based_on_attempt_id,
+      title: rm.title,
+      currentLearningLevel: rm.current_learning_level,
+      isActive: rm.is_active,
+      overallProgressPct: rm.overall_progress_pct,
+      lastRefreshedAt: rm.last_refreshed_at
+    }).onConflictDoUpdate({
+      target: learningRoadmaps.id,
+      set: {
+        basedOnAttemptId: rm.based_on_attempt_id,
+        title: rm.title,
+        currentLearningLevel: rm.current_learning_level,
+        isActive: rm.is_active,
+        overallProgressPct: rm.overall_progress_pct,
+        lastRefreshedAt: rm.last_refreshed_at
+      }
+    });
+    const acts = store.roadmapActivities.filter((a) => a.roadmap_id === rm.id);
+    const keepIds = new Set(acts.map((a) => a.id));
+    for (const act of acts) {
+      await tx.insert(roadmapActivities).values({
+        id: act.id,
+        roadmapId: act.roadmap_id,
+        skillId: act.skill_id,
+        primaryResourceId: act.primary_resource_id,
+        stageOrder: act.stage_order,
+        phaseOrder: act.phase_order,
+        phaseLabel: act.phase_label,
+        title: act.title,
+        whyImportant: act.why_important,
+        recommendedActivity: act.recommended_activity,
+        learningActivities: act.learning_activities,
+        practicalTasks: act.practical_tasks,
+        currentCompetency: act.current_competency,
+        targetCompetency: act.target_competency,
+        currentScorePct: act.current_score_pct,
+        targetScorePct: act.target_score_pct,
+        gapValue: act.gap_value,
+        industryWeight: act.industry_weight,
+        priorityLevel: act.priority_level,
+        rationale: act.rationale,
+        xpReward: act.xp_reward,
+        estimatedHours: act.estimated_hours
       }).onConflictDoUpdate({
-        target: assessmentAttempts.id,
+        target: roadmapActivities.id,
         set: {
-          status: attempt.status,
-          submittedAt: attempt.submitted_at,
-          durationSeconds: attempt.duration_seconds,
-          answeredCount: attempt.answered_count,
-          questionIds: attempt.question_ids
+          primaryResourceId: act.primary_resource_id,
+          stageOrder: act.stage_order,
+          phaseOrder: act.phase_order,
+          phaseLabel: act.phase_label,
+          title: act.title,
+          whyImportant: act.why_important,
+          recommendedActivity: act.recommended_activity,
+          learningActivities: act.learning_activities,
+          practicalTasks: act.practical_tasks,
+          currentCompetency: act.current_competency,
+          targetCompetency: act.target_competency,
+          currentScorePct: act.current_score_pct,
+          targetScorePct: act.target_score_pct,
+          gapValue: act.gap_value,
+          industryWeight: act.industry_weight,
+          priorityLevel: act.priority_level,
+          rationale: act.rationale,
+          xpReward: act.xp_reward,
+          estimatedHours: act.estimated_hours
         }
       });
-      await tx.delete(studentAnswers).where(eq(studentAnswers.attemptId, attemptId));
-      if (answers.length > 0) {
-        await tx.insert(studentAnswers).values(
-          answers.map((ans) => ({
-            attemptId: ans.attempt_id,
-            questionId: ans.question_id,
-            selectedOptionId: ans.selected_option_id,
-            timeSpentSeconds: ans.time_spent_seconds
-          }))
-        );
-      }
-      if (result) {
-        await tx.insert(assessmentResults).values({
-          id: result.id,
-          attemptId: result.attempt_id,
-          userId: result.user_id,
-          careerRoleId: result.career_role_id,
-          evaluatedAt: result.evaluated_at,
-          durationSeconds: result.duration_seconds,
-          overallScorePct: result.overall_score_pct,
-          objectiveScorePct: result.objective_score_pct,
-          scenarioScorePct: result.scenario_score_pct,
-          correctCount: result.correct_count,
-          totalQuestions: result.total_questions,
-          answeredCount: result.answered_count,
-          pointsEarned: result.points_earned,
-          pointsPossible: result.points_possible,
-          industrySkillMatchPct: result.industry_skill_match_pct,
-          careerReadinessScore: result.career_readiness_score,
-          scoringMethodologyVersion: result.scoring_methodology_version,
-          readinessBreakdown: result.readiness_breakdown,
-          categoryBreakdown: result.category_breakdown,
-          calculationNotes: result.calculation_notes,
-          xpAwarded: result.xp_awarded,
-          skillResults: result.skill_results
+    }
+    const activeKeepIds = Array.from(keepIds);
+    if (activeKeepIds.length > 0) {
+      const progs = store.activityProgress.filter(
+        (ap) => ap.user_id === userId && activeKeepIds.includes(ap.activity_id)
+      );
+      for (const ap of progs) {
+        await tx.insert(studentLearningProgress).values({
+          userId: ap.user_id,
+          activityId: ap.activity_id,
+          progressStatus: ap.progress_status,
+          progressPct: ap.progress_pct,
+          selfReported: ap.self_reported,
+          completedTaskIds: ap.completed_task_ids,
+          xpAwardedFlag: ap.xp_awarded_flag,
+          studentNotes: ap.student_notes,
+          startedAt: ap.started_at,
+          completedAt: ap.completed_at,
+          updatedAt: ap.updated_at
         }).onConflictDoUpdate({
-          target: assessmentResults.attemptId,
+          target: [
+            studentLearningProgress.userId,
+            studentLearningProgress.activityId
+          ],
           set: {
-            overallScorePct: result.overall_score_pct,
-            objectiveScorePct: result.objective_score_pct,
-            scenarioScorePct: result.scenario_score_pct,
-            industrySkillMatchPct: result.industry_skill_match_pct,
-            careerReadinessScore: result.career_readiness_score,
-            readinessBreakdown: result.readiness_breakdown,
-            categoryBreakdown: result.category_breakdown,
-            skillResults: result.skill_results,
-            xpAwarded: result.xp_awarded
+            progressStatus: ap.progress_status,
+            progressPct: ap.progress_pct,
+            selfReported: ap.self_reported,
+            completedTaskIds: ap.completed_task_ids,
+            xpAwardedFlag: ap.xp_awarded_flag,
+            studentNotes: ap.student_notes,
+            startedAt: ap.started_at,
+            completedAt: ap.completed_at,
+            updatedAt: ap.updated_at
           }
         });
       }
-      if (profile) {
-        await tx.update(studentProfiles).set({
-          xpTotal: profile.xp_total,
-          currentLevel: profile.current_level,
-          streakDays: profile.streak_days,
-          lastActivityDate: profile.last_activity_date
-        }).where(eq(studentProfiles.userId, profile.user_id));
+    }
+    if (removedCandidateActivityIds && removedCandidateActivityIds.length > 0) {
+      const candidates = removedCandidateActivityIds.filter((id) => !keepIds.has(id));
+      if (candidates.length > 0) {
+        const existingProgressRows = await tx.select().from(studentLearningProgress).where(
+          and(
+            eq(studentLearningProgress.userId, userId),
+            inArray(studentLearningProgress.activityId, candidates)
+          )
+        );
+        const protectedIds = new Set(
+          existingProgressRows.filter(
+            (p) => p.progressStatus !== "not_started" || p.progressPct > 0 || Array.isArray(p.completedTaskIds) && p.completedTaskIds.length > 0 || Boolean(p.studentNotes?.trim())
+          ).map((p) => p.activityId)
+        );
+        const safeDeleteIds = candidates.filter((id) => !protectedIds.has(id));
+        if (safeDeleteIds.length > 0) {
+          await tx.delete(roadmapActivities).where(
+            and(
+              eq(roadmapActivities.roadmapId, rm.id),
+              inArray(roadmapActivities.id, safeDeleteIds)
+            )
+          );
+        }
       }
+    }
+  }
+}
+async function persistAssessmentAttempt(attemptId) {
+  try {
+    await db.transaction(async (tx) => {
+      await writeAssessmentAttemptTx(tx, attemptId);
     });
   } catch (error) {
     throw wrapDbError("persistAssessmentAttempt", error);
   }
 }
-async function persistRoadmapForUserRole(userId, careerRoleId) {
+async function persistRoadmapForUserRole(userId, careerRoleId, removedCandidateActivityIds) {
   try {
-    const targetRoadmaps = store.roadmaps.filter(
-      (rm) => rm.user_id === userId && (careerRoleId === void 0 || rm.career_role_id === careerRoleId)
-    );
-    if (targetRoadmaps.length === 0) return;
     await db.transaction(async (tx) => {
-      for (const rm of targetRoadmaps) {
-        await tx.insert(learningRoadmaps).values({
-          id: rm.id,
-          userId: rm.user_id,
-          careerRoleId: rm.career_role_id,
-          basedOnAttemptId: rm.based_on_attempt_id,
-          title: rm.title,
-          currentLearningLevel: rm.current_learning_level,
-          isActive: rm.is_active,
-          overallProgressPct: rm.overall_progress_pct,
-          lastRefreshedAt: rm.last_refreshed_at
-        }).onConflictDoUpdate({
-          target: learningRoadmaps.id,
-          set: {
-            basedOnAttemptId: rm.based_on_attempt_id,
-            title: rm.title,
-            currentLearningLevel: rm.current_learning_level,
-            isActive: rm.is_active,
-            overallProgressPct: rm.overall_progress_pct,
-            lastRefreshedAt: rm.last_refreshed_at
-          }
-        });
-        const acts = store.roadmapActivities.filter((a) => a.roadmap_id === rm.id);
-        const keepIds = acts.map((a) => a.id);
-        if (keepIds.length > 0) {
-          await tx.delete(roadmapActivities).where(
-            and(
-              eq(roadmapActivities.roadmapId, rm.id),
-              notInArray(roadmapActivities.id, keepIds)
-            )
-          );
-        } else {
-          await tx.delete(roadmapActivities).where(eq(roadmapActivities.roadmapId, rm.id));
-        }
-        for (const act of acts) {
-          await tx.insert(roadmapActivities).values({
-            id: act.id,
-            roadmapId: act.roadmap_id,
-            skillId: act.skill_id,
-            primaryResourceId: act.primary_resource_id,
-            stageOrder: act.stage_order,
-            phaseOrder: act.phase_order,
-            phaseLabel: act.phase_label,
-            title: act.title,
-            whyImportant: act.why_important,
-            recommendedActivity: act.recommended_activity,
-            learningActivities: act.learning_activities,
-            practicalTasks: act.practical_tasks,
-            currentCompetency: act.current_competency,
-            targetCompetency: act.target_competency,
-            currentScorePct: act.current_score_pct,
-            targetScorePct: act.target_score_pct,
-            gapValue: act.gap_value,
-            industryWeight: act.industry_weight,
-            priorityLevel: act.priority_level,
-            rationale: act.rationale,
-            xpReward: act.xp_reward,
-            estimatedHours: act.estimated_hours
-          }).onConflictDoUpdate({
-            target: roadmapActivities.id,
-            set: {
-              primaryResourceId: act.primary_resource_id,
-              stageOrder: act.stage_order,
-              phaseOrder: act.phase_order,
-              phaseLabel: act.phase_label,
-              title: act.title,
-              whyImportant: act.why_important,
-              recommendedActivity: act.recommended_activity,
-              learningActivities: act.learning_activities,
-              practicalTasks: act.practical_tasks,
-              currentCompetency: act.current_competency,
-              targetCompetency: act.target_competency,
-              currentScorePct: act.current_score_pct,
-              targetScorePct: act.target_score_pct,
-              gapValue: act.gap_value,
-              industryWeight: act.industry_weight,
-              priorityLevel: act.priority_level,
-              rationale: act.rationale,
-              xpReward: act.xp_reward,
-              estimatedHours: act.estimated_hours
-            }
-          });
-        }
-        if (keepIds.length > 0) {
-          const progs = store.activityProgress.filter(
-            (ap) => ap.user_id === userId && keepIds.includes(ap.activity_id)
-          );
-          for (const ap of progs) {
-            await tx.insert(studentLearningProgress).values({
-              userId: ap.user_id,
-              activityId: ap.activity_id,
-              progressStatus: ap.progress_status,
-              progressPct: ap.progress_pct,
-              selfReported: ap.self_reported,
-              completedTaskIds: ap.completed_task_ids,
-              xpAwardedFlag: ap.xp_awarded_flag,
-              studentNotes: ap.student_notes,
-              startedAt: ap.started_at,
-              completedAt: ap.completed_at,
-              updatedAt: ap.updated_at
-            }).onConflictDoUpdate({
-              target: [
-                studentLearningProgress.userId,
-                studentLearningProgress.activityId
-              ],
-              set: {
-                progressStatus: ap.progress_status,
-                progressPct: ap.progress_pct,
-                selfReported: ap.self_reported,
-                completedTaskIds: ap.completed_task_ids,
-                xpAwardedFlag: ap.xp_awarded_flag,
-                studentNotes: ap.student_notes,
-                startedAt: ap.started_at,
-                completedAt: ap.completed_at,
-                updatedAt: ap.updated_at
-              }
-            });
-          }
-        }
-      }
+      await writeRoadmapForUserRoleTx(tx, userId, careerRoleId, removedCandidateActivityIds);
     });
   } catch (error) {
     throw wrapDbError("persistRoadmapForUserRole", error);
+  }
+}
+async function persistAssessmentSubmissionAndRoadmap(attemptId, userId, careerRoleId, removedCandidateActivityIds) {
+  try {
+    await db.transaction(async (tx) => {
+      await writeAssessmentAttemptTx(tx, attemptId);
+      await writeRoadmapForUserRoleTx(tx, userId, careerRoleId, removedCandidateActivityIds);
+    });
+  } catch (error) {
+    throw wrapDbError("persistAssessmentSubmissionAndRoadmap", error);
   }
 }
 async function persistActivityProgress(userId, activityId) {
@@ -6454,300 +6641,6 @@ async function deleteStudyNoteRow(noteId, userId) {
     await db.delete(studyNotes).where(and(eq(studyNotes.id, noteId), eq(studyNotes.userId, userId)));
   } catch (error) {
     throw wrapDbError("deleteStudyNoteRow", error);
-  }
-}
-async function persistAdminSnapshot() {
-  try {
-    await db.transaction(async (tx) => {
-      for (const u of store.users) {
-        await tx.update(users).set({ isActive: u.is_active }).where(eq(users.id, u.id));
-      }
-      for (const cr of store.careerRoles) {
-        await tx.insert(careerRoles).values({
-          id: cr.id,
-          slug: cr.slug,
-          title: cr.title,
-          description: cr.description,
-          status: cr.status,
-          isActive: cr.is_active,
-          displayOrder: cr.display_order
-        }).onConflictDoUpdate({
-          target: careerRoles.id,
-          set: {
-            slug: cr.slug,
-            title: cr.title,
-            description: cr.description,
-            status: cr.status,
-            isActive: cr.is_active,
-            displayOrder: cr.display_order
-          }
-        });
-      }
-      for (const c of store.categories) {
-        await tx.insert(competencyCategories).values({
-          id: c.id,
-          careerRoleId: c.career_role_id,
-          name: c.name,
-          slug: c.slug,
-          categoryType: c.category_type,
-          description: c.description,
-          displayOrder: c.display_order
-        }).onConflictDoUpdate({
-          target: competencyCategories.id,
-          set: {
-            name: c.name,
-            slug: c.slug,
-            categoryType: c.category_type,
-            description: c.description,
-            displayOrder: c.display_order
-          }
-        });
-      }
-      for (const s of store.skills) {
-        await tx.insert(skills).values({
-          id: s.id,
-          careerRoleId: s.career_role_id,
-          categoryId: s.category_id,
-          name: s.name,
-          normalizedName: s.normalized_name,
-          skillType: s.skill_type,
-          description: s.description,
-          targetCompetencyLevel: s.target_competency_level,
-          targetScorePct: s.target_score_pct,
-          isActive: s.is_active
-        }).onConflictDoUpdate({
-          target: skills.id,
-          set: {
-            name: s.name,
-            normalizedName: s.normalized_name,
-            skillType: s.skill_type,
-            description: s.description,
-            targetCompetencyLevel: s.target_competency_level,
-            targetScorePct: s.target_score_pct,
-            isActive: s.is_active
-          }
-        });
-      }
-      const synIds = store.synonyms.map((s) => s.id);
-      if (synIds.length > 0) {
-        await tx.delete(skillSynonyms).where(notInArray(skillSynonyms.id, synIds));
-      } else {
-        await tx.delete(skillSynonyms);
-      }
-      if (store.synonyms.length > 0) {
-        await tx.insert(skillSynonyms).values(
-          store.synonyms.map((syn) => ({
-            id: syn.id,
-            skillId: syn.skill_id,
-            careerRoleId: syn.career_role_id,
-            synonym: syn.synonym,
-            normalizedSynonym: syn.normalized_synonym,
-            source: syn.source
-          }))
-        ).onConflictDoNothing();
-      }
-      const jdIds = store.jobDescriptions.map((j) => j.id);
-      if (jdIds.length > 0) {
-        await tx.delete(jobDescriptions).where(notInArray(jobDescriptions.id, jdIds));
-      } else {
-        await tx.delete(jobDescriptions);
-      }
-      for (const jd of store.jobDescriptions) {
-        await tx.insert(jobDescriptions).values({
-          id: jd.id,
-          careerRoleId: jd.career_role_id,
-          uploadedBy: jd.uploaded_by,
-          jobTitle: jd.job_title,
-          company: jd.company,
-          location: jd.location,
-          publishedOrCollectedDate: jd.published_or_collected_date,
-          sourcePlatform: jd.source_platform,
-          sourceUrl: jd.source_url,
-          originalText: jd.original_text,
-          cleanedText: jd.cleaned_text,
-          fileName: jd.file_name,
-          fileType: jd.file_type,
-          contentHash: jd.content_hash,
-          isSampleData: jd.is_sample_data,
-          processingStatus: jd.processing_status,
-          createdAt: jd.created_at
-        }).onConflictDoUpdate({
-          target: jobDescriptions.id,
-          set: {
-            processingStatus: jd.processing_status,
-            cleanedText: jd.cleaned_text
-          }
-        });
-      }
-      const extIds = store.extractedSkills.map((e) => e.id);
-      if (extIds.length > 0) {
-        await tx.delete(extractedSkills).where(notInArray(extractedSkills.id, extIds));
-      } else {
-        await tx.delete(extractedSkills);
-      }
-      for (const es of store.extractedSkills) {
-        await tx.insert(extractedSkills).values({
-          id: es.id,
-          jobDescriptionId: es.job_description_id,
-          skillId: es.skill_id,
-          rawTerm: es.raw_term,
-          matchedMethod: es.matched_method,
-          confidenceScore: es.confidence_score,
-          emphasisLabel: es.emphasis_label,
-          emphasisScore: es.emphasis_score,
-          sourceExcerpt: es.source_excerpt,
-          reviewStatus: es.review_status,
-          reviewNotes: es.review_notes,
-          reviewedBy: es.reviewed_by,
-          reviewedAt: es.reviewed_at,
-          updatedAt: es.updated_at
-        }).onConflictDoUpdate({
-          target: extractedSkills.id,
-          set: {
-            skillId: es.skill_id,
-            reviewStatus: es.review_status,
-            reviewNotes: es.review_notes,
-            reviewedBy: es.reviewed_by,
-            reviewedAt: es.reviewed_at,
-            updatedAt: es.updated_at
-          }
-        });
-      }
-      for (const w of store.weights) {
-        await tx.insert(industrySkillWeights).values({
-          id: w.id,
-          careerRoleId: w.career_role_id,
-          skillId: w.skill_id,
-          jdOccurrenceCount: w.jd_occurrence_count,
-          frequencyNorm: w.frequency_norm,
-          recencyNorm: w.recency_norm,
-          emphasisNorm: w.emphasis_norm,
-          calculatedWeight: w.calculated_weight,
-          normalizedWeight: w.normalized_weight,
-          methodologyNote: w.methodology_note,
-          reviewStatus: w.review_status,
-          approvedBy: w.approved_by,
-          approvedAt: w.approved_at
-        }).onConflictDoUpdate({
-          target: industrySkillWeights.id,
-          set: {
-            jdOccurrenceCount: w.jd_occurrence_count,
-            frequencyNorm: w.frequency_norm,
-            recencyNorm: w.recency_norm,
-            emphasisNorm: w.emphasis_norm,
-            calculatedWeight: w.calculated_weight,
-            normalizedWeight: w.normalized_weight,
-            methodologyNote: w.methodology_note,
-            reviewStatus: w.review_status,
-            approvedBy: w.approved_by,
-            approvedAt: w.approved_at
-          }
-        });
-      }
-      const qIds = store.questions.map((q) => q.id);
-      if (qIds.length > 0) {
-        await tx.delete(questions).where(notInArray(questions.id, qIds));
-      } else {
-        await tx.delete(questions);
-      }
-      for (const q of store.questions) {
-        await tx.insert(questions).values({
-          id: q.id,
-          careerRoleId: q.career_role_id,
-          categoryId: q.category_id,
-          skillId: q.skill_id,
-          questionType: q.question_type,
-          competencyLevel: q.competency_level,
-          scenarioText: q.scenario_text,
-          questionText: q.question_text,
-          explanation: q.explanation,
-          points: q.points,
-          displayOrder: q.display_order,
-          isActive: q.is_active,
-          createdBy: q.created_by,
-          updatedAt: q.updated_at
-        }).onConflictDoUpdate({
-          target: questions.id,
-          set: {
-            careerRoleId: q.career_role_id,
-            categoryId: q.category_id,
-            skillId: q.skill_id,
-            questionType: q.question_type,
-            competencyLevel: q.competency_level,
-            scenarioText: q.scenario_text,
-            questionText: q.question_text,
-            explanation: q.explanation,
-            points: q.points,
-            displayOrder: q.display_order,
-            isActive: q.is_active,
-            updatedAt: q.updated_at
-          }
-        });
-      }
-      const optIds = store.options.map((o) => o.id);
-      if (optIds.length > 0) {
-        await tx.delete(questionOptions).where(notInArray(questionOptions.id, optIds));
-      } else {
-        await tx.delete(questionOptions);
-      }
-      for (const o of store.options) {
-        await tx.insert(questionOptions).values({
-          id: o.id,
-          questionId: o.question_id,
-          optionLabel: o.option_label,
-          optionText: o.option_text,
-          isCorrect: o.is_correct,
-          displayOrder: o.display_order
-        }).onConflictDoUpdate({
-          target: questionOptions.id,
-          set: {
-            optionLabel: o.option_label,
-            optionText: o.option_text,
-            isCorrect: o.is_correct,
-            displayOrder: o.display_order
-          }
-        });
-      }
-      const resIds = store.resources.map((r) => r.id);
-      if (resIds.length > 0) {
-        await tx.delete(learningResources).where(notInArray(learningResources.id, resIds));
-      } else {
-        await tx.delete(learningResources);
-      }
-      for (const r of store.resources) {
-        await tx.insert(learningResources).values({
-          id: r.id,
-          skillId: r.skill_id,
-          categoryId: r.category_id,
-          title: r.title,
-          provider: r.provider,
-          resourceType: r.resource_type,
-          externalUrl: r.external_url,
-          difficultyLevel: r.difficulty_level,
-          estimatedDuration: r.estimated_duration,
-          description: r.description,
-          availabilityStatus: r.availability_status,
-          createdBy: r.created_by
-        }).onConflictDoUpdate({
-          target: learningResources.id,
-          set: {
-            skillId: r.skill_id,
-            categoryId: r.category_id,
-            title: r.title,
-            provider: r.provider,
-            resourceType: r.resource_type,
-            externalUrl: r.external_url,
-            difficultyLevel: r.difficulty_level,
-            estimatedDuration: r.estimated_duration,
-            description: r.description,
-            availabilityStatus: r.availability_status
-          }
-        });
-      }
-      await syncPostgresSequences(tx);
-    });
-  } catch (error) {
-    throw wrapDbError("persistAdminSnapshot", error);
   }
 }
 
@@ -7972,7 +7865,7 @@ publicAndStudentRouter.get("/student/dashboard", requireAuth, (req, res) => {
   const gap = store.buildSkillGapSummary(user.id, roleId);
   const roadmap = store.getActiveRoadmapForRole(user.id, roleId);
   const serializedRoadmap = roadmap ? store.serializeRoadmap(roadmap, user.id) : store.serializeEmptyRoadmap(user.id, roleId);
-  const userResults = [...store.results].filter((r) => r.user_id === user.id).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at));
+  const userResults = [...store.results].filter((r) => r.user_id === user.id && r.career_role_id === roleId).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
   const completedActivities = serializedRoadmap.activities.filter(
     (a) => a.progress_status === "completed"
   ).length;
@@ -8032,6 +7925,7 @@ publicAndStudentRouter.get("/student/dashboard", requireAuth, (req, res) => {
     category_overview: gap.category_comparisons,
     strongest_skills: [...gap.strengths].sort((a, b) => (b.student_score_pct ?? 0) - (a.student_score_pct ?? 0)).slice(0, 4),
     skills_needing_improvement: gap.priority_gaps.slice(0, 4),
+    unassessed_priorities: gap.unassessed_priorities.slice(0, 4),
     recommended_next_focus: recommendedNextFocus,
     roadmap_preview: serializedRoadmap.activities.slice(0, 3),
     recent_activities: recentActivities.slice(0, 5),
@@ -8040,7 +7934,8 @@ publicAndStudentRouter.get("/student/dashboard", requireAuth, (req, res) => {
       title: `${store.careerRoles.find((cr) => cr.id === r.career_role_id)?.title ?? "QA Engineer"} Assessment`,
       date: r.evaluated_at,
       overall_score_pct: r.overall_score_pct,
-      industry_skill_match_pct: r.industry_skill_match_pct
+      industry_skill_match_pct: r.industry_skill_match_pct,
+      attempt_scope: store.attempts.find((a) => a.id === r.attempt_id)?.category_id ? "category" : "full"
     })),
     is_sample_user: user.is_sample_data
   });
@@ -8203,14 +8098,33 @@ publicAndStudentRouter.get("/assessments/overview", requireAuth, (req, res) => {
     categories: cats,
     in_progress_attempt_id: inProgress?.id ?? null,
     sample_content_notice: "Starter QA questions include objective and scenario-based prompts aligned with the 7 seeded competency areas.",
-    competency_disclaimer: "Scores reflect demonstrated performance in this assessment only. Unassessed skills remain Not Yet Assessed."
+    competency_disclaimer: "Scores reflect demonstrated performance in your completed assessments only. Unanswered questions and unassessed skills remain Not Yet Assessed."
   });
 });
 publicAndStudentRouter.post("/assessments/attempts", requireAuth, async (req, res, next) => {
   try {
     const profile = store.getProfile(req.user.id);
     const roleId = Number(req.body?.career_role_id) || profile?.selected_career_role_id || store.getActiveQaRole().id;
-    const categoryId = req.body?.category_id ? Number(req.body.category_id) : null;
+    const role = store.careerRoles.find((r) => r.id === roleId);
+    if (!role || !role.is_active) {
+      res.status(404).json({ detail: "Active career role not found." });
+      return;
+    }
+    const rawCategoryId = req.body?.category_id;
+    const categoryId = rawCategoryId !== void 0 && rawCategoryId !== null && rawCategoryId !== "" ? Number(rawCategoryId) : null;
+    if (categoryId !== null) {
+      if (!Number.isInteger(categoryId) || categoryId <= 0) {
+        res.status(422).json({ detail: "Invalid category_id." });
+        return;
+      }
+      const category = store.categories.find(
+        (c) => c.id === categoryId && c.career_role_id === roleId
+      );
+      if (!category) {
+        res.status(404).json({ detail: "Competency category not found for the selected role." });
+        return;
+      }
+    }
     const qs = store.questions.filter(
       (q) => q.career_role_id === roleId && q.is_active && (categoryId === null || q.category_id === categoryId)
     ).sort((a, b) => a.display_order - b.display_order);
@@ -8232,7 +8146,13 @@ publicAndStudentRouter.post("/assessments/attempts", requireAuth, async (req, re
       question_ids: qs.map((q) => q.id)
     };
     store.attempts.push(attempt);
-    await persistAssessmentAttempt(attempt.id);
+    try {
+      await persistAssessmentAttempt(attempt.id);
+    } catch (err) {
+      const idx = store.attempts.findIndex((a) => a.id === attempt.id);
+      if (idx !== -1) store.attempts.splice(idx, 1);
+      throw err;
+    }
     res.status(201).json(serializeAttemptSession(attempt));
   } catch (err) {
     next(err);
@@ -8258,9 +8178,28 @@ publicAndStudentRouter.put("/assessments/attempts/:attemptId/answers", requireAu
       return;
     }
     const qId = Number(req.body?.question_id);
-    const optId = req.body?.selected_option_id ? Number(req.body.selected_option_id) : null;
-    const timeSpent = typeof req.body?.time_spent_seconds === "number" ? req.body.time_spent_seconds : null;
+    if (!Number.isInteger(qId) || !attempt.question_ids.includes(qId)) {
+      res.status(422).json({ detail: "Question does not belong to this assessment attempt." });
+      return;
+    }
+    const rawOptId = req.body?.selected_option_id;
+    const optId = rawOptId !== void 0 && rawOptId !== null && rawOptId !== "" ? Number(rawOptId) : null;
+    if (optId !== null) {
+      if (!Number.isInteger(optId)) {
+        res.status(422).json({ detail: "Invalid selected_option_id." });
+        return;
+      }
+      const validOpt = store.options.find((o) => o.id === optId && o.question_id === qId);
+      if (!validOpt) {
+        res.status(422).json({ detail: "Selected option does not belong to this question." });
+        return;
+      }
+    }
+    const timeSpent = typeof req.body?.time_spent_seconds === "number" && Number.isFinite(req.body.time_spent_seconds) ? Math.max(0, Math.round(req.body.time_spent_seconds)) : null;
     const existing = store.answers.find((a) => a.attempt_id === attempt.id && a.question_id === qId);
+    const prevAnswer = existing ? { ...existing } : null;
+    const prevAnsweredCount = attempt.answered_count;
+    let pushedNew = false;
     if (existing) {
       existing.selected_option_id = optId;
       existing.time_spent_seconds = timeSpent;
@@ -8271,16 +8210,39 @@ publicAndStudentRouter.put("/assessments/attempts/:attemptId/answers", requireAu
         selected_option_id: optId,
         time_spent_seconds: timeSpent
       });
+      pushedNew = true;
     }
     attempt.answered_count = store.answers.filter(
       (a) => a.attempt_id === attempt.id && a.selected_option_id !== null
     ).length;
-    await persistAssessmentAttempt(attempt.id);
+    try {
+      await persistAssessmentAttempt(attempt.id);
+    } catch (err) {
+      if (pushedNew) {
+        const idx = store.answers.findIndex((a) => a.attempt_id === attempt.id && a.question_id === qId);
+        if (idx !== -1) store.answers.splice(idx, 1);
+      } else if (existing && prevAnswer) {
+        Object.assign(existing, prevAnswer);
+      }
+      attempt.answered_count = prevAnsweredCount;
+      throw err;
+    }
     res.json({ ok: true, answered_count: attempt.answered_count });
   } catch (err) {
     next(err);
   }
 });
+function formatResultWithScope(r) {
+  const attempt = store.attempts.find((a) => a.id === r.attempt_id);
+  const cat = attempt?.category_id ? store.categories.find((c) => c.id === attempt.category_id) : null;
+  return {
+    ...r,
+    career_role_title: store.careerRoles.find((cr) => cr.id === r.career_role_id)?.title ?? "QA Engineer",
+    attempt_scope: attempt?.category_id ? "category" : "full",
+    category_id: attempt?.category_id ?? null,
+    category_name: cat?.name ?? null
+  };
+}
 publicAndStudentRouter.post("/assessments/attempts/:attemptId/submit", requireAuth, async (req, res, next) => {
   try {
     const attempt = store.attempts.find(
@@ -8292,20 +8254,84 @@ publicAndStudentRouter.post("/assessments/attempts/:attemptId/submit", requireAu
     }
     const existingResult = store.results.find((r) => r.attempt_id === attempt.id);
     if (existingResult) {
-      res.json({
-        ...existingResult,
-        career_role_title: store.careerRoles.find((r) => r.id === existingResult.career_role_id)?.title ?? "QA Engineer"
+      res.json(formatResultWithScope(existingResult));
+      return;
+    }
+    if (attempt.status !== "in_progress") {
+      res.status(409).json({
+        detail: `Cannot submit an assessment attempt that has been ${attempt.status}. Please start a new attempt.`
       });
       return;
     }
-    const result = store.gradeAndFinalizeAttempt(attempt);
-    store.generateOrRefreshRoadmap(req.user.id, attempt.career_role_id);
-    await persistAssessmentAttempt(attempt.id);
-    await persistRoadmapForUserRole(req.user.id, attempt.career_role_id);
-    res.json({
-      ...result,
-      career_role_title: store.careerRoles.find((r) => r.id === result.career_role_id)?.title ?? "QA Engineer"
-    });
+    const answeredForAttempt = store.answers.filter(
+      (a) => a.attempt_id === attempt.id && a.selected_option_id !== null && attempt.question_ids.includes(a.question_id)
+    ).length;
+    if (answeredForAttempt === 0) {
+      res.status(400).json({
+        detail: "Please answer at least one question before submitting your assessment."
+      });
+      return;
+    }
+    const prevAttemptSnapshot = { ...attempt };
+    const profile = store.getProfile(req.user.id);
+    const prevProfileSnapshot = profile ? { ...profile } : null;
+    const prevResultsLength = store.results.length;
+    const prevRoadmapIds = new Set(
+      store.roadmaps.filter((rm) => rm.user_id === req.user.id && rm.career_role_id === attempt.career_role_id).map((rm) => rm.id)
+    );
+    const prevRoadmapSnapshots = store.roadmaps.filter((rm) => prevRoadmapIds.has(rm.id)).map((rm) => ({ ...rm }));
+    const prevActivitySnapshots = store.roadmapActivities.filter((a) => prevRoadmapIds.has(a.roadmap_id)).map((a) => ({
+      ...a,
+      learning_activities: [...a.learning_activities],
+      practical_tasks: a.practical_tasks.map((t) => ({ ...t }))
+    }));
+    const prevActivityIds = new Set(prevActivitySnapshots.map((a) => a.id));
+    const prevProgressSnapshots = store.activityProgress.filter((p) => p.user_id === req.user.id && prevActivityIds.has(p.activity_id)).map((p) => ({
+      ...p,
+      completed_task_ids: [...p.completed_task_ids]
+    }));
+    let result;
+    try {
+      result = store.gradeAndFinalizeAttempt(attempt);
+      store.generateOrRefreshRoadmap(req.user.id, attempt.career_role_id);
+      const currentActivityIds = new Set(store.roadmapActivities.map((a) => a.id));
+      const removedUntouchedActivityIds = Array.from(prevActivityIds).filter(
+        (id) => !currentActivityIds.has(id)
+      );
+      await persistAssessmentSubmissionAndRoadmap(
+        attempt.id,
+        req.user.id,
+        attempt.career_role_id,
+        removedUntouchedActivityIds
+      );
+    } catch (err) {
+      Object.assign(attempt, prevAttemptSnapshot);
+      if (profile && prevProfileSnapshot) {
+        Object.assign(profile, prevProfileSnapshot);
+      }
+      store.results.splice(prevResultsLength);
+      store.roadmaps = store.roadmaps.filter(
+        (rm) => !(rm.user_id === req.user.id && rm.career_role_id === attempt.career_role_id)
+      );
+      store.roadmaps.push(...prevRoadmapSnapshots);
+      const currentRoleRmIds = new Set(
+        store.roadmaps.filter((rm) => rm.user_id === req.user.id && rm.career_role_id === attempt.career_role_id).map((rm) => rm.id)
+      );
+      store.roadmapActivities = store.roadmapActivities.filter(
+        (a) => !prevRoadmapIds.has(a.roadmap_id) && !currentRoleRmIds.has(a.roadmap_id)
+      );
+      store.roadmapActivities.push(...prevActivitySnapshots);
+      store.activityProgress = store.activityProgress.filter(
+        (p) => !(p.user_id === req.user.id && prevActivityIds.has(p.activity_id))
+      );
+      const restoreRmIds = new Set(prevActivitySnapshots.map((a) => a.id));
+      store.activityProgress = store.activityProgress.filter(
+        (p) => !(p.user_id === req.user.id && !restoreRmIds.has(p.activity_id) && !store.roadmapActivities.some((a) => a.id === p.activity_id))
+      );
+      store.activityProgress.push(...prevProgressSnapshots);
+      throw err;
+    }
+    res.json(formatResultWithScope(result));
   } catch (err) {
     next(err);
   }
@@ -8317,7 +8343,12 @@ publicAndStudentRouter.post("/assessments/attempts/:attemptId/abandon", requireA
     );
     if (attempt && attempt.status === "in_progress") {
       attempt.status = "abandoned";
-      await persistAssessmentAttempt(attempt.id);
+      try {
+        await persistAssessmentAttempt(attempt.id);
+      } catch (err) {
+        attempt.status = "in_progress";
+        throw err;
+      }
     }
     res.json({ ok: true });
   } catch (err) {
@@ -8325,10 +8356,7 @@ publicAndStudentRouter.post("/assessments/attempts/:attemptId/abandon", requireA
   }
 });
 publicAndStudentRouter.get("/assessments/history", requireAuth, (req, res) => {
-  const history = [...store.results].filter((r) => r.user_id === req.user.id).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at)).map((r) => ({
-    ...r,
-    career_role_title: store.careerRoles.find((cr) => cr.id === r.career_role_id)?.title ?? "QA Engineer"
-  }));
+  const history = [...store.results].filter((r) => r.user_id === req.user.id).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id).map(formatResultWithScope);
   res.json(history);
 });
 publicAndStudentRouter.get("/assessments/results/:attemptId", requireAuth, (req, res) => {
@@ -8340,10 +8368,7 @@ publicAndStudentRouter.get("/assessments/results/:attemptId", requireAuth, (req,
     res.status(404).json({ detail: "Assessment result not found." });
     return;
   }
-  res.json({
-    ...result,
-    career_role_title: store.careerRoles.find((cr) => cr.id === result.career_role_id)?.title ?? "QA Engineer"
-  });
+  res.json(formatResultWithScope(result));
 });
 publicAndStudentRouter.get("/skill-gap/analysis", requireAuth, (req, res) => {
   const profile = store.getProfile(req.user.id);
@@ -8380,6 +8405,10 @@ publicAndStudentRouter.post("/roadmap/generate", requireAuth, async (req, res, n
   try {
     const profile = store.getProfile(req.user.id);
     const roleId = profile?.selected_career_role_id ?? store.getActiveQaRole().id;
+    const prevRoadmapIds = new Set(
+      store.roadmaps.filter((rm) => rm.user_id === req.user.id && rm.career_role_id === roleId).map((rm) => rm.id)
+    );
+    const prevActivityIds = store.roadmapActivities.filter((a) => prevRoadmapIds.has(a.roadmap_id)).map((a) => a.id);
     const roadmap = store.generateOrRefreshRoadmap(req.user.id, roleId);
     if (!roadmap) {
       res.status(400).json({
@@ -8387,7 +8416,9 @@ publicAndStudentRouter.post("/roadmap/generate", requireAuth, async (req, res, n
       });
       return;
     }
-    await persistRoadmapForUserRole(req.user.id, roleId);
+    const currentActivityIds = new Set(store.roadmapActivities.map((a) => a.id));
+    const removedUntouchedActivityIds = prevActivityIds.filter((id) => !currentActivityIds.has(id));
+    await persistRoadmapForUserRole(req.user.id, roleId, removedUntouchedActivityIds);
     res.json(store.serializeRoadmap(roadmap, req.user.id));
   } catch (err) {
     next(err);
@@ -8726,9 +8757,8 @@ function buildReportsSummary(userId) {
   const profile = store.getProfile(userId);
   const roleId = profile?.selected_career_role_id ?? store.getActiveQaRole().id;
   const gap = store.buildSkillGapSummary(userId, roleId);
-  const userResults = [...store.results].filter((r) => r.user_id === userId && r.career_role_id === roleId).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at));
+  const userResults = [...store.results].filter((r) => r.user_id === userId && r.career_role_id === roleId).sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
   const latest = userResults[0] ?? null;
-  const previous = userResults[1] ?? null;
   const roadmap = store.roadmaps.find(
     (rm) => rm.user_id === userId && rm.career_role_id === roleId && rm.is_active
   );
@@ -8740,13 +8770,24 @@ function buildReportsSummary(userId) {
     )
   })).filter((item) => Boolean(item.prog));
   const skillDevComparison = gap.category_comparisons.map((cat) => {
-    const prevCat = previous?.category_breakdown.find((c) => c.category_id === cat.category_id);
+    const catScores = [];
+    for (const r of userResults) {
+      const entry = r.category_breakdown.find(
+        (c) => c.category_id === cat.category_id && c.score_pct !== null
+      );
+      if (entry && entry.score_pct !== null) {
+        catScores.push(entry.score_pct);
+      }
+      if (catScores.length >= 2) break;
+    }
+    const latestCatScore = catScores[0] ?? cat.student_score_pct;
+    const prevCatScore = catScores[1] ?? null;
     return {
       category_id: cat.category_id,
       category_name: cat.category_name,
-      previous_score_pct: prevCat?.score_pct ?? null,
-      latest_score_pct: cat.student_score_pct,
-      first_assessed: previous === null && cat.student_score_pct !== null
+      previous_score_pct: prevCatScore,
+      latest_score_pct: latestCatScore,
+      first_assessed: latestCatScore !== null && prevCatScore === null
     };
   });
   const timelineEvents = [];
@@ -8780,9 +8821,9 @@ function buildReportsSummary(userId) {
     );
   }
   if (gap.priority_gaps.length > 0) {
-    highlights.push(
-      `Top growth priority: ${gap.priority_gaps[0].skill_name} (weighted ${gap.priority_gaps[0].industry_weight}%).`
-    );
+    const topGap = gap.priority_gaps[0];
+    const weightNote = topGap.industry_weight !== null ? `weighted ${topGap.industry_weight}%` : "pending approved weight";
+    highlights.push(`Top growth priority: ${topGap.skill_name} (${weightNote}).`);
   }
   if (completedActs.length > 0) {
     highlights.push(`Completed ${completedActs.length} of ${acts.length} personalised roadmap activities.`);
@@ -8806,16 +8847,22 @@ function buildReportsSummary(userId) {
     industry_skill_match_pct: gap.industry_skill_match_pct,
     career_readiness_score: gap.career_readiness_score,
     skill_development_comparison: skillDevComparison,
-    assessment_history: userResults.map((r) => ({
-      attempt_id: r.attempt_id,
-      title: `${gap.career_role_title} Assessment`,
-      evaluated_at: r.evaluated_at,
-      overall_score_pct: r.overall_score_pct,
-      industry_skill_match_pct: r.industry_skill_match_pct,
-      career_readiness_score: r.career_readiness_score,
-      total_questions: r.total_questions,
-      correct_count: r.correct_count
-    })),
+    assessment_history: userResults.map((r) => {
+      const attempt = store.attempts.find((a) => a.id === r.attempt_id);
+      const cat = attempt?.category_id ? store.categories.find((c) => c.id === attempt.category_id) : null;
+      return {
+        attempt_id: r.attempt_id,
+        title: cat ? `${gap.career_role_title} \xB7 ${cat.name} Assessment` : `${gap.career_role_title} Assessment`,
+        attempt_scope: attempt?.category_id ? "category" : "full",
+        evaluated_at: r.evaluated_at,
+        overall_score_pct: r.overall_score_pct,
+        industry_skill_match_pct: r.industry_skill_match_pct,
+        career_readiness_score: r.career_readiness_score,
+        total_questions: r.total_questions,
+        answered_count: r.answered_count,
+        correct_count: r.correct_count
+      };
+    }),
     completed_learning_activities: completedActs.map((c) => ({
       title: c.act.title,
       xp_reward: c.act.xp_reward,
@@ -8858,8 +8905,8 @@ publicAndStudentRouter.get("/reports/export/pdf", requireAuth, (req, res) => {
     `CareerMate Career Readiness Report`,
     `Student: ${summary.student_name}`,
     `Role: ${summary.career_role_title}`,
-    `Industry Skill Match: ${summary.industry_skill_match_pct ?? "N/A"}%`,
-    `Career Readiness Score: ${summary.career_readiness_score ?? "N/A"} / 100`,
+    `Industry Skill Match: ${summary.industry_skill_match_pct !== null ? `${summary.industry_skill_match_pct}%` : "Not Yet Assessed"}`,
+    `Career Readiness Score: ${summary.career_readiness_score !== null ? `${summary.career_readiness_score} / 100` : "Not Yet Assessed"}`,
     `Roadmap Progress: ${summary.overall_progress_pct}% (${summary.completed_activities_count}/${summary.total_activities_count})`,
     `XP: ${summary.xp_total} (Level ${summary.current_level})`
   ];
@@ -8901,6 +8948,1073 @@ ${xrefOffset}
 // server/routes/admin.ts
 import { Router as Router2 } from "express";
 import multer from "multer";
+
+// server/adminPersistence.ts
+import { and as and2, asc, eq as eq2, inArray as inArray2, ne } from "drizzle-orm";
+var AdminDbError = class extends Error {
+  constructor(context, statusCode, publicMessage, pgCode, cause) {
+    super(publicMessage, { cause });
+    this.name = "AdminDbError";
+    this.statusCode = statusCode;
+    this.pgCode = pgCode;
+    this.publicMessage = publicMessage;
+    console.error(`[CareerMate Admin DB Error] ${context} (status=${statusCode}, pgCode=${pgCode ?? "none"}):`, cause);
+  }
+};
+function extractPgErrorCode(error) {
+  let cursor = error;
+  for (let depth = 0; depth < 6 && cursor && typeof cursor === "object"; depth++) {
+    const rec = cursor;
+    if (typeof rec.code === "string" && rec.code.length > 0) {
+      return rec.code;
+    }
+    cursor = rec.cause;
+  }
+  return null;
+}
+function wrapAdminDbError(context, error) {
+  if (error instanceof AdminDbError) return error;
+  const pgCode = extractPgErrorCode(error);
+  if (pgCode === "23505") {
+    return new AdminDbError(
+      context,
+      409,
+      "A record with the same unique value already exists.",
+      pgCode,
+      error
+    );
+  }
+  if (pgCode === "23503") {
+    return new AdminDbError(
+      context,
+      422,
+      "Referenced record does not exist or cannot be modified due to related data.",
+      pgCode,
+      error
+    );
+  }
+  if (pgCode === "22P02") {
+    return new AdminDbError(
+      context,
+      400,
+      "Invalid identifier or input format.",
+      pgCode,
+      error
+    );
+  }
+  if (pgCode === "23502") {
+    return new AdminDbError(
+      context,
+      400,
+      "A required field is missing.",
+      pgCode,
+      error
+    );
+  }
+  return new AdminDbError(
+    context,
+    500,
+    "Database operation failed. Please try again later.",
+    pgCode,
+    error
+  );
+}
+function createAdminPersistence(client) {
+  return {
+    async persistAdminUserStatus(userId, isActive) {
+      try {
+        const rows = await client.update(users).set({ isActive }).where(eq2(users.id, userId)).returning({ id: users.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminUserStatus", error);
+      }
+    },
+    async persistAdminCareerRoleCreate(input) {
+      try {
+        const [inserted] = await client.insert(careerRoles).values({
+          slug: input.slug,
+          title: input.title,
+          description: input.description,
+          status: input.status,
+          isActive: input.is_active,
+          displayOrder: input.display_order
+        }).returning({ id: careerRoles.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminCareerRoleCreate", error);
+      }
+    },
+    async persistAdminCareerRoleUpdate(input) {
+      try {
+        const rows = await client.update(careerRoles).set({
+          title: input.title,
+          description: input.description,
+          status: input.status,
+          isActive: input.is_active
+        }).where(eq2(careerRoles.id, input.id)).returning({ id: careerRoles.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminCareerRoleUpdate", error);
+      }
+    },
+    async persistAdminCategoryCreate(input) {
+      try {
+        const [inserted] = await client.insert(competencyCategories).values({
+          careerRoleId: input.career_role_id,
+          name: input.name,
+          slug: input.slug,
+          categoryType: input.category_type,
+          description: input.description,
+          displayOrder: input.display_order
+        }).returning({ id: competencyCategories.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminCategoryCreate", error);
+      }
+    },
+    async persistAdminSkillCreate(input) {
+      try {
+        const [inserted] = await client.insert(skills).values({
+          careerRoleId: input.career_role_id,
+          categoryId: input.category_id,
+          name: input.name,
+          normalizedName: input.normalized_name,
+          skillType: input.skill_type,
+          description: input.description,
+          targetCompetencyLevel: input.target_competency_level,
+          targetScorePct: input.target_score_pct,
+          isActive: input.is_active
+        }).returning({ id: skills.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminSkillCreate", error);
+      }
+    },
+    async persistAdminSynonymCreate(input) {
+      try {
+        const [inserted] = await client.insert(skillSynonyms).values({
+          skillId: input.skill_id,
+          careerRoleId: input.career_role_id,
+          synonym: input.synonym,
+          normalizedSynonym: input.normalized_synonym,
+          source: input.source
+        }).returning({ id: skillSynonyms.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminSynonymCreate", error);
+      }
+    },
+    async deleteAdminSynonym(synId) {
+      try {
+        const rows = await client.delete(skillSynonyms).where(eq2(skillSynonyms.id, synId)).returning({ id: skillSynonyms.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("deleteAdminSynonym", error);
+      }
+    },
+    async persistAdminJobDescriptionCreate(input) {
+      try {
+        const [inserted] = await client.insert(jobDescriptions).values({
+          careerRoleId: input.career_role_id,
+          uploadedBy: input.uploaded_by,
+          jobTitle: input.job_title,
+          company: input.company,
+          location: input.location,
+          publishedOrCollectedDate: input.published_or_collected_date,
+          sourcePlatform: input.source_platform,
+          sourceUrl: input.source_url,
+          originalText: input.original_text,
+          cleanedText: input.cleaned_text,
+          fileName: input.file_name,
+          fileType: input.file_type,
+          contentHash: input.content_hash,
+          isSampleData: input.is_sample_data,
+          processingStatus: input.processing_status,
+          createdAt: input.created_at
+        }).returning({ id: jobDescriptions.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminJobDescriptionCreate", error);
+      }
+    },
+    /**
+     * Atomically replaces extracted skills strictly for the single target JD.
+     * Verifies the parent JD exists before deleting or inserting any extracted skills,
+     * and returns full DB-persisted rows (avoiding array-index ID mapping assumptions).
+     */
+    async replaceAdminJdExtractedSkills(jdId, processingStatus, cleanedText, extractedItems) {
+      try {
+        return await client.transaction(async (tx) => {
+          const updatedJd = await tx.update(jobDescriptions).set({
+            processingStatus,
+            cleanedText
+          }).where(eq2(jobDescriptions.id, jdId)).returning({ id: jobDescriptions.id });
+          if (updatedJd.length === 0) {
+            return { updated: false, inserted: [] };
+          }
+          await tx.delete(extractedSkills).where(eq2(extractedSkills.jobDescriptionId, jdId));
+          if (extractedItems.length === 0) {
+            return { updated: true, inserted: [] };
+          }
+          const inserted = await tx.insert(extractedSkills).values(
+            extractedItems.map((es) => ({
+              jobDescriptionId: jdId,
+              skillId: es.skill_id,
+              rawTerm: es.raw_term,
+              matchedMethod: es.matched_method,
+              confidenceScore: es.confidence_score,
+              emphasisLabel: es.emphasis_label,
+              emphasisScore: es.emphasis_score,
+              sourceExcerpt: es.source_excerpt,
+              reviewStatus: es.review_status,
+              reviewNotes: es.review_notes,
+              reviewedBy: es.reviewed_by,
+              reviewedAt: es.reviewed_at,
+              updatedAt: es.updated_at
+            }))
+          ).returning({
+            id: extractedSkills.id,
+            jobDescriptionId: extractedSkills.jobDescriptionId,
+            skillId: extractedSkills.skillId,
+            rawTerm: extractedSkills.rawTerm,
+            matchedMethod: extractedSkills.matchedMethod,
+            confidenceScore: extractedSkills.confidenceScore,
+            emphasisLabel: extractedSkills.emphasisLabel,
+            emphasisScore: extractedSkills.emphasisScore,
+            sourceExcerpt: extractedSkills.sourceExcerpt,
+            reviewStatus: extractedSkills.reviewStatus,
+            reviewNotes: extractedSkills.reviewNotes,
+            reviewedBy: extractedSkills.reviewedBy,
+            reviewedAt: extractedSkills.reviewedAt,
+            updatedAt: extractedSkills.updatedAt
+          });
+          return {
+            updated: true,
+            inserted: inserted.map((row) => ({
+              id: row.id,
+              job_description_id: row.jobDescriptionId,
+              skill_id: row.skillId,
+              raw_term: row.rawTerm,
+              matched_method: row.matchedMethod,
+              confidence_score: row.confidenceScore,
+              emphasis_label: row.emphasisLabel,
+              emphasis_score: row.emphasisScore,
+              source_excerpt: row.sourceExcerpt,
+              review_status: row.reviewStatus,
+              review_notes: row.reviewNotes,
+              reviewed_by: row.reviewedBy,
+              reviewed_at: row.reviewedAt,
+              updated_at: row.updatedAt
+            }))
+          };
+        });
+      } catch (error) {
+        throw wrapAdminDbError("replaceAdminJdExtractedSkills", error);
+      }
+    },
+    /**
+     * Atomically deletes a single JD and its own extracted_skills rows.
+     */
+    async deleteAdminJobDescription(jdId) {
+      try {
+        return await client.transaction(async (tx) => {
+          await tx.delete(extractedSkills).where(eq2(extractedSkills.jobDescriptionId, jdId));
+          const rows = await tx.delete(jobDescriptions).where(eq2(jobDescriptions.id, jdId)).returning({ id: jobDescriptions.id });
+          return rows.length > 0;
+        });
+      } catch (error) {
+        throw wrapAdminDbError("deleteAdminJobDescription", error);
+      }
+    },
+    /**
+     * Updates a single extracted skill review and optionally inserts a synonym
+     * (idempotently respecting `uq_synonyms_role_norm`). Returns early without
+     * inserting a synonym if the target extracted skill does not exist.
+     */
+    async persistAdminExtractedSkillReview(review, newSynonym) {
+      try {
+        return await client.transaction(async (tx) => {
+          const rows = await tx.update(extractedSkills).set({
+            skillId: review.skill_id,
+            emphasisLabel: review.emphasis_label,
+            emphasisScore: review.emphasis_score,
+            reviewStatus: review.review_status,
+            reviewNotes: review.review_notes,
+            reviewedBy: review.reviewed_by,
+            reviewedAt: review.reviewed_at,
+            updatedAt: review.updated_at
+          }).where(eq2(extractedSkills.id, review.id)).returning({ id: extractedSkills.id });
+          if (rows.length === 0) {
+            return { updated: false, synonymId: null };
+          }
+          let synonymId = null;
+          if (newSynonym) {
+            const insertedSyn = await tx.insert(skillSynonyms).values({
+              skillId: newSynonym.skill_id,
+              careerRoleId: newSynonym.career_role_id,
+              synonym: newSynonym.synonym,
+              normalizedSynonym: newSynonym.normalized_synonym,
+              source: newSynonym.source
+            }).onConflictDoNothing({
+              target: [skillSynonyms.careerRoleId, skillSynonyms.normalizedSynonym]
+            }).returning({ id: skillSynonyms.id });
+            synonymId = insertedSyn[0]?.id ?? null;
+          }
+          return { updated: true, synonymId };
+        });
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminExtractedSkillReview", error);
+      }
+    },
+    async persistAdminExtractedSkillsBulkApprove(ids, reviewerId, reviewedAt) {
+      if (ids.length === 0) return [];
+      try {
+        const rows = await client.update(extractedSkills).set({
+          reviewStatus: "approved",
+          reviewedBy: reviewerId,
+          reviewedAt,
+          updatedAt: reviewedAt
+        }).where(
+          and2(
+            inArray2(extractedSkills.id, ids),
+            ne(extractedSkills.reviewStatus, "approved")
+          )
+        ).returning({ id: extractedSkills.id });
+        return rows.map((r) => r.id);
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminExtractedSkillsBulkApprove", error);
+      }
+    },
+    /**
+     * Recalculates and upserts industry skill weights for a career role using
+     * authoritative PostgreSQL rows inside a single transaction (never stale
+     * in-memory store arrays). Preserves `overridden` weights and review statuses
+     * directly from the current DB rows.
+     */
+    async recalculateAndPersistAdminRoleWeights(params) {
+      try {
+        return await client.transaction(async (tx) => {
+          const roleSkills = await tx.select({
+            id: skills.id,
+            name: skills.name
+          }).from(skills).where(
+            and2(
+              eq2(skills.careerRoleId, params.careerRoleId),
+              eq2(skills.isActive, true)
+            )
+          );
+          if (roleSkills.length === 0) {
+            return [];
+          }
+          const roleJds = await tx.select({
+            id: jobDescriptions.id,
+            publishedOrCollectedDate: jobDescriptions.publishedOrCollectedDate
+          }).from(jobDescriptions).where(eq2(jobDescriptions.careerRoleId, params.careerRoleId));
+          const jdDateById = new Map(roleJds.map((j) => [j.id, j.publishedOrCollectedDate]));
+          const jdIds = roleJds.map((j) => j.id);
+          const extractedRows = jdIds.length > 0 ? await tx.select({
+            jobDescriptionId: extractedSkills.jobDescriptionId,
+            skillId: extractedSkills.skillId,
+            reviewStatus: extractedSkills.reviewStatus,
+            emphasisScore: extractedSkills.emphasisScore
+          }).from(extractedSkills).where(inArray2(extractedSkills.jobDescriptionId, jdIds)) : [];
+          const existingRows = await tx.select({
+            id: industrySkillWeights.id,
+            careerRoleId: industrySkillWeights.careerRoleId,
+            skillId: industrySkillWeights.skillId,
+            normalizedWeight: industrySkillWeights.normalizedWeight,
+            methodologyNote: industrySkillWeights.methodologyNote,
+            reviewStatus: industrySkillWeights.reviewStatus,
+            approvedBy: industrySkillWeights.approvedBy,
+            approvedAt: industrySkillWeights.approvedAt
+          }).from(industrySkillWeights).where(eq2(industrySkillWeights.careerRoleId, params.careerRoleId));
+          const existingBySkill = new Map(existingRows.map((row) => [row.skillId, row]));
+          const calculated = calculateFrameworkWeights(
+            roleSkills,
+            extractedRows.map((e) => ({
+              skill_id: e.skillId,
+              review_status: e.reviewStatus,
+              emphasis_score: e.emphasisScore,
+              published_or_collected_date: jdDateById.get(e.jobDescriptionId) ?? params.referenceDateIso,
+              job_description_id: e.jobDescriptionId
+            })),
+            params.referenceDateIso
+          );
+          const persisted = [];
+          for (const calc of calculated) {
+            const existing = existingBySkill.get(calc.skill_id);
+            const isOverridden = existing?.reviewStatus === "overridden";
+            const nextNormalizedWeight = isOverridden ? existing.normalizedWeight : calc.normalized_weight;
+            const nextMethodologyNote = existing ? existing.methodologyNote : params.methodologyNote;
+            const nextReviewStatus = isOverridden ? existing.reviewStatus : params.autoApprove ? "approved" : "pending_review";
+            const nextApprovedBy = isOverridden ? existing.approvedBy : params.autoApprove ? params.approverId : null;
+            const nextApprovedAt = isOverridden ? existing.approvedAt : params.autoApprove ? params.nowIso : null;
+            const [row] = await tx.insert(industrySkillWeights).values({
+              careerRoleId: params.careerRoleId,
+              skillId: calc.skill_id,
+              jdOccurrenceCount: calc.jd_occurrence_count,
+              frequencyNorm: calc.frequency_norm,
+              recencyNorm: calc.recency_norm,
+              emphasisNorm: calc.emphasis_norm,
+              calculatedWeight: calc.calculated_weight,
+              normalizedWeight: nextNormalizedWeight,
+              methodologyNote: nextMethodologyNote,
+              reviewStatus: nextReviewStatus,
+              approvedBy: nextApprovedBy,
+              approvedAt: nextApprovedAt
+            }).onConflictDoUpdate({
+              target: [
+                industrySkillWeights.careerRoleId,
+                industrySkillWeights.skillId
+              ],
+              set: {
+                jdOccurrenceCount: calc.jd_occurrence_count,
+                frequencyNorm: calc.frequency_norm,
+                recencyNorm: calc.recency_norm,
+                emphasisNorm: calc.emphasis_norm,
+                calculatedWeight: calc.calculated_weight,
+                normalizedWeight: nextNormalizedWeight,
+                methodologyNote: nextMethodologyNote,
+                reviewStatus: nextReviewStatus,
+                approvedBy: nextApprovedBy,
+                approvedAt: nextApprovedAt
+              }
+            }).returning({
+              id: industrySkillWeights.id,
+              careerRoleId: industrySkillWeights.careerRoleId,
+              skillId: industrySkillWeights.skillId,
+              jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+              frequencyNorm: industrySkillWeights.frequencyNorm,
+              recencyNorm: industrySkillWeights.recencyNorm,
+              emphasisNorm: industrySkillWeights.emphasisNorm,
+              calculatedWeight: industrySkillWeights.calculatedWeight,
+              normalizedWeight: industrySkillWeights.normalizedWeight,
+              methodologyNote: industrySkillWeights.methodologyNote,
+              reviewStatus: industrySkillWeights.reviewStatus,
+              approvedBy: industrySkillWeights.approvedBy,
+              approvedAt: industrySkillWeights.approvedAt
+            });
+            persisted.push({
+              id: row.id,
+              career_role_id: row.careerRoleId,
+              skill_id: row.skillId,
+              jd_occurrence_count: row.jdOccurrenceCount,
+              frequency_norm: row.frequencyNorm,
+              recency_norm: row.recencyNorm,
+              emphasis_norm: row.emphasisNorm,
+              calculated_weight: row.calculatedWeight,
+              normalized_weight: row.normalizedWeight,
+              methodology_note: row.methodologyNote,
+              review_status: row.reviewStatus,
+              approved_by: row.approvedBy,
+              approved_at: row.approvedAt
+            });
+          }
+          return persisted;
+        });
+      } catch (error) {
+        throw wrapAdminDbError("recalculateAndPersistAdminRoleWeights", error);
+      }
+    },
+    /**
+     * Upserts a single target weight inside a transaction and re-normalizes sibling
+     * rows strictly from fresh PostgreSQL rows — updating ONLY `normalizedWeight`
+     * on siblings so concurrent factor/status/approval edits are never overwritten.
+     */
+    async persistAdminWeightUpdateAndRenormalize(input) {
+      try {
+        return await client.transaction(async (tx) => {
+          const existingTargets = await tx.select({
+            id: industrySkillWeights.id,
+            careerRoleId: industrySkillWeights.careerRoleId,
+            skillId: industrySkillWeights.skillId,
+            jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+            frequencyNorm: industrySkillWeights.frequencyNorm,
+            recencyNorm: industrySkillWeights.recencyNorm,
+            emphasisNorm: industrySkillWeights.emphasisNorm,
+            calculatedWeight: industrySkillWeights.calculatedWeight,
+            normalizedWeight: industrySkillWeights.normalizedWeight,
+            methodologyNote: industrySkillWeights.methodologyNote,
+            reviewStatus: industrySkillWeights.reviewStatus,
+            approvedBy: industrySkillWeights.approvedBy,
+            approvedAt: industrySkillWeights.approvedAt
+          }).from(industrySkillWeights).where(eq2(industrySkillWeights.id, input.id));
+          if (existingTargets.length === 0) {
+            return { updated: false, updatedWeight: null, roleWeights: [] };
+          }
+          const target = existingTargets[0];
+          const nextFreq = input.frequency_norm !== void 0 ? input.frequency_norm : target.frequencyNorm;
+          const nextRecency = input.recency_norm !== void 0 ? input.recency_norm : target.recencyNorm;
+          const nextEmphasis = input.emphasis_norm !== void 0 ? input.emphasis_norm : target.emphasisNorm;
+          const nextCalculated = round2(0.5 * nextFreq + 0.3 * nextRecency + 0.2 * nextEmphasis);
+          const nextStatus = input.review_status ?? target.reviewStatus;
+          const approving = input.review_status === "approved" || input.review_status === "overridden";
+          const nextApprovedBy = approving ? input.approver_id : target.approvedBy;
+          const nextApprovedAt = approving ? input.approved_at : target.approvedAt;
+          const roleRows = await tx.select({
+            id: industrySkillWeights.id,
+            careerRoleId: industrySkillWeights.careerRoleId,
+            skillId: industrySkillWeights.skillId,
+            jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+            frequencyNorm: industrySkillWeights.frequencyNorm,
+            recencyNorm: industrySkillWeights.recencyNorm,
+            emphasisNorm: industrySkillWeights.emphasisNorm,
+            calculatedWeight: industrySkillWeights.calculatedWeight,
+            normalizedWeight: industrySkillWeights.normalizedWeight,
+            methodologyNote: industrySkillWeights.methodologyNote,
+            reviewStatus: industrySkillWeights.reviewStatus,
+            approvedBy: industrySkillWeights.approvedBy,
+            approvedAt: industrySkillWeights.approvedAt
+          }).from(industrySkillWeights).where(eq2(industrySkillWeights.careerRoleId, target.careerRoleId));
+          const totalCalc = roleRows.reduce(
+            (sum, rw) => sum + (rw.id === target.id ? nextCalculated : rw.calculatedWeight),
+            0
+          );
+          const persistedRoleWeights = [];
+          let updatedWeight = null;
+          for (const rw of roleRows) {
+            const isTarget = rw.id === target.id;
+            const calc = isTarget ? nextCalculated : rw.calculatedWeight;
+            const nextNorm = totalCalc > 0 ? round2(calc / totalCalc * 100) : rw.normalizedWeight;
+            if (isTarget) {
+              const [saved] = await tx.update(industrySkillWeights).set({
+                frequencyNorm: nextFreq,
+                recencyNorm: nextRecency,
+                emphasisNorm: nextEmphasis,
+                calculatedWeight: nextCalculated,
+                normalizedWeight: nextNorm,
+                reviewStatus: nextStatus,
+                approvedBy: nextApprovedBy,
+                approvedAt: nextApprovedAt
+              }).where(eq2(industrySkillWeights.id, target.id)).returning({
+                id: industrySkillWeights.id,
+                careerRoleId: industrySkillWeights.careerRoleId,
+                skillId: industrySkillWeights.skillId,
+                jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+                frequencyNorm: industrySkillWeights.frequencyNorm,
+                recencyNorm: industrySkillWeights.recencyNorm,
+                emphasisNorm: industrySkillWeights.emphasisNorm,
+                calculatedWeight: industrySkillWeights.calculatedWeight,
+                normalizedWeight: industrySkillWeights.normalizedWeight,
+                methodologyNote: industrySkillWeights.methodologyNote,
+                reviewStatus: industrySkillWeights.reviewStatus,
+                approvedBy: industrySkillWeights.approvedBy,
+                approvedAt: industrySkillWeights.approvedAt
+              });
+              if (saved) {
+                const dto = {
+                  id: saved.id,
+                  career_role_id: saved.careerRoleId,
+                  skill_id: saved.skillId,
+                  jd_occurrence_count: saved.jdOccurrenceCount,
+                  frequency_norm: saved.frequencyNorm,
+                  recency_norm: saved.recencyNorm,
+                  emphasis_norm: saved.emphasisNorm,
+                  calculated_weight: saved.calculatedWeight,
+                  normalized_weight: saved.normalizedWeight,
+                  methodology_note: saved.methodologyNote,
+                  review_status: saved.reviewStatus,
+                  approved_by: saved.approvedBy,
+                  approved_at: saved.approvedAt
+                };
+                updatedWeight = dto;
+                persistedRoleWeights.push(dto);
+              }
+            } else {
+              const [savedSibling] = await tx.update(industrySkillWeights).set({
+                normalizedWeight: nextNorm
+              }).where(eq2(industrySkillWeights.id, rw.id)).returning({
+                id: industrySkillWeights.id,
+                careerRoleId: industrySkillWeights.careerRoleId,
+                skillId: industrySkillWeights.skillId,
+                jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+                frequencyNorm: industrySkillWeights.frequencyNorm,
+                recencyNorm: industrySkillWeights.recencyNorm,
+                emphasisNorm: industrySkillWeights.emphasisNorm,
+                calculatedWeight: industrySkillWeights.calculatedWeight,
+                normalizedWeight: industrySkillWeights.normalizedWeight,
+                methodologyNote: industrySkillWeights.methodologyNote,
+                reviewStatus: industrySkillWeights.reviewStatus,
+                approvedBy: industrySkillWeights.approvedBy,
+                approvedAt: industrySkillWeights.approvedAt
+              });
+              if (savedSibling) {
+                persistedRoleWeights.push({
+                  id: savedSibling.id,
+                  career_role_id: savedSibling.careerRoleId,
+                  skill_id: savedSibling.skillId,
+                  jd_occurrence_count: savedSibling.jdOccurrenceCount,
+                  frequency_norm: savedSibling.frequencyNorm,
+                  recency_norm: savedSibling.recencyNorm,
+                  emphasis_norm: savedSibling.emphasisNorm,
+                  calculated_weight: savedSibling.calculatedWeight,
+                  normalized_weight: savedSibling.normalizedWeight,
+                  methodology_note: savedSibling.methodologyNote,
+                  review_status: savedSibling.reviewStatus,
+                  approved_by: savedSibling.approvedBy,
+                  approved_at: savedSibling.approvedAt
+                });
+              }
+            }
+          }
+          return {
+            updated: updatedWeight !== null,
+            updatedWeight,
+            roleWeights: persistedRoleWeights
+          };
+        });
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminWeightUpdateAndRenormalize", error);
+      }
+    },
+    /**
+     * Upserts industry skill weights strictly using the natural unique key
+     * `(career_role_id, skill_id)` so concurrent recalculations never duplicate
+     * rows or delete weights for other skills/roles.
+     */
+    async persistAdminRoleWeights(weights) {
+      if (weights.length === 0) return [];
+      try {
+        return await client.transaction(async (tx) => {
+          const results = [];
+          for (const w of weights) {
+            const [row] = await tx.insert(industrySkillWeights).values({
+              careerRoleId: w.career_role_id,
+              skillId: w.skill_id,
+              jdOccurrenceCount: w.jd_occurrence_count,
+              frequencyNorm: w.frequency_norm,
+              recencyNorm: w.recency_norm,
+              emphasisNorm: w.emphasis_norm,
+              calculatedWeight: w.calculated_weight,
+              normalizedWeight: w.normalized_weight,
+              methodologyNote: w.methodology_note,
+              reviewStatus: w.review_status,
+              approvedBy: w.approved_by,
+              approvedAt: w.approved_at
+            }).onConflictDoUpdate({
+              target: [
+                industrySkillWeights.careerRoleId,
+                industrySkillWeights.skillId
+              ],
+              set: {
+                jdOccurrenceCount: w.jd_occurrence_count,
+                frequencyNorm: w.frequency_norm,
+                recencyNorm: w.recency_norm,
+                emphasisNorm: w.emphasis_norm,
+                calculatedWeight: w.calculated_weight,
+                normalizedWeight: w.normalized_weight,
+                methodologyNote: w.methodology_note,
+                reviewStatus: w.review_status,
+                approvedBy: w.approved_by,
+                approvedAt: w.approved_at
+              }
+            }).returning({
+              id: industrySkillWeights.id,
+              careerRoleId: industrySkillWeights.careerRoleId,
+              skillId: industrySkillWeights.skillId,
+              jdOccurrenceCount: industrySkillWeights.jdOccurrenceCount,
+              frequencyNorm: industrySkillWeights.frequencyNorm,
+              recencyNorm: industrySkillWeights.recencyNorm,
+              emphasisNorm: industrySkillWeights.emphasisNorm,
+              calculatedWeight: industrySkillWeights.calculatedWeight,
+              normalizedWeight: industrySkillWeights.normalizedWeight,
+              methodologyNote: industrySkillWeights.methodologyNote,
+              reviewStatus: industrySkillWeights.reviewStatus,
+              approvedBy: industrySkillWeights.approvedBy,
+              approvedAt: industrySkillWeights.approvedAt
+            });
+            results.push({
+              id: row.id,
+              career_role_id: row.careerRoleId,
+              skill_id: row.skillId,
+              jd_occurrence_count: row.jdOccurrenceCount,
+              frequency_norm: row.frequencyNorm,
+              recency_norm: row.recencyNorm,
+              emphasis_norm: row.emphasisNorm,
+              calculated_weight: row.calculatedWeight,
+              normalized_weight: row.normalizedWeight,
+              methodology_note: row.methodologyNote,
+              review_status: row.reviewStatus,
+              approved_by: row.approvedBy,
+              approved_at: row.approvedAt
+            });
+          }
+          return results;
+        });
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminRoleWeights", error);
+      }
+    },
+    async persistAdminRoleWeightsApproval(careerRoleId, approverId, approvedAt) {
+      try {
+        const rows = await client.update(industrySkillWeights).set({
+          reviewStatus: "approved",
+          approvedBy: approverId,
+          approvedAt
+        }).where(eq2(industrySkillWeights.careerRoleId, careerRoleId)).returning({ id: industrySkillWeights.id });
+        return rows.map((r) => r.id);
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminRoleWeightsApproval", error);
+      }
+    },
+    async persistAdminWeightUpdate(input) {
+      try {
+        const rows = await client.update(industrySkillWeights).set({
+          frequencyNorm: input.frequency_norm,
+          recencyNorm: input.recency_norm,
+          emphasisNorm: input.emphasis_norm,
+          calculatedWeight: input.calculated_weight,
+          normalizedWeight: input.normalized_weight,
+          reviewStatus: input.review_status,
+          approvedBy: input.approved_by,
+          approvedAt: input.approved_at
+        }).where(eq2(industrySkillWeights.id, input.id)).returning({ id: industrySkillWeights.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminWeightUpdate", error);
+      }
+    },
+    async persistAdminQuestionCreate(question, options) {
+      try {
+        return await client.transaction(async (tx) => {
+          const [insertedQ] = await tx.insert(questions).values({
+            careerRoleId: question.career_role_id,
+            categoryId: question.category_id,
+            skillId: question.skill_id,
+            questionType: question.question_type,
+            competencyLevel: question.competency_level,
+            scenarioText: question.scenario_text,
+            questionText: question.question_text,
+            explanation: question.explanation,
+            points: question.points,
+            displayOrder: question.display_order,
+            isActive: question.is_active,
+            createdBy: question.created_by,
+            updatedAt: question.updated_at
+          }).returning({ id: questions.id });
+          if (options.length === 0) {
+            return { questionId: insertedQ.id, options: [] };
+          }
+          const insertedOpts = await tx.insert(questionOptions).values(
+            options.map((o) => ({
+              questionId: insertedQ.id,
+              optionLabel: o.option_label,
+              optionText: o.option_text,
+              isCorrect: o.is_correct,
+              displayOrder: o.display_order
+            }))
+          ).returning({
+            id: questionOptions.id,
+            questionId: questionOptions.questionId,
+            optionLabel: questionOptions.optionLabel,
+            optionText: questionOptions.optionText,
+            isCorrect: questionOptions.isCorrect,
+            displayOrder: questionOptions.displayOrder
+          });
+          return {
+            questionId: insertedQ.id,
+            options: insertedOpts.map((o) => ({
+              id: o.id,
+              question_id: o.questionId,
+              option_label: o.optionLabel,
+              option_text: o.optionText,
+              is_correct: o.isCorrect,
+              display_order: o.displayOrder
+            })).sort((a, b) => a.display_order - b.display_order)
+          };
+        });
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminQuestionCreate", error);
+      }
+    },
+    /**
+     * Updates a single question. When `newOptions` is provided, diffs against
+     * current PostgreSQL rows to avoid destructive delete+reinsert churn:
+     * - Identical options perform zero DELETE/INSERT/UPDATE writes.
+     * - Matching options (by ID when valid, otherwise by display_order) are updated
+     *   in place ONLY when a field actually changed, preserving option IDs and
+     *   historical `student_answers.selected_option_id` references.
+     * - Only truly removed options are deleted, and only newly added options inserted.
+     */
+    async persistAdminQuestionUpdate(question, newOptions) {
+      try {
+        return await client.transaction(async (tx) => {
+          const rows = await tx.update(questions).set({
+            categoryId: question.category_id,
+            skillId: question.skill_id,
+            questionType: question.question_type,
+            competencyLevel: question.competency_level,
+            scenarioText: question.scenario_text,
+            questionText: question.question_text,
+            explanation: question.explanation,
+            isActive: question.is_active,
+            updatedAt: question.updated_at
+          }).where(eq2(questions.id, question.id)).returning({ id: questions.id });
+          if (rows.length === 0) {
+            return { updated: false, optionsChanged: false, options: null };
+          }
+          if (newOptions === void 0) {
+            return { updated: true, optionsChanged: false, options: null };
+          }
+          const existingRows = await tx.select({
+            id: questionOptions.id,
+            questionId: questionOptions.questionId,
+            optionLabel: questionOptions.optionLabel,
+            optionText: questionOptions.optionText,
+            isCorrect: questionOptions.isCorrect,
+            displayOrder: questionOptions.displayOrder
+          }).from(questionOptions).where(eq2(questionOptions.questionId, question.id)).orderBy(asc(questionOptions.displayOrder), asc(questionOptions.id));
+          const existingById = new Map(existingRows.map((o) => [o.id, o]));
+          const unmatchedExisting = new Set(existingRows.map((o) => o.id));
+          const pairedExistingIds = /* @__PURE__ */ new Map();
+          newOptions.forEach((opt, idx) => {
+            if (opt.id !== void 0 && existingById.has(opt.id) && unmatchedExisting.has(opt.id)) {
+              pairedExistingIds.set(idx, opt.id);
+              unmatchedExisting.delete(opt.id);
+            }
+          });
+          const remainingByOrder = /* @__PURE__ */ new Map();
+          for (const ex of existingRows) {
+            if (unmatchedExisting.has(ex.id) && !remainingByOrder.has(ex.displayOrder)) {
+              remainingByOrder.set(ex.displayOrder, ex.id);
+            }
+          }
+          newOptions.forEach((opt, idx) => {
+            if (pairedExistingIds.has(idx)) return;
+            const byOrderId = remainingByOrder.get(opt.display_order);
+            if (byOrderId !== void 0 && unmatchedExisting.has(byOrderId)) {
+              pairedExistingIds.set(idx, byOrderId);
+              unmatchedExisting.delete(byOrderId);
+              remainingByOrder.delete(opt.display_order);
+            }
+          });
+          let optionsChanged = false;
+          const finalOptions = [];
+          const toInsert = [];
+          for (let idx = 0; idx < newOptions.length; idx++) {
+            const opt = newOptions[idx];
+            const matchedId = pairedExistingIds.get(idx);
+            if (matchedId === void 0) {
+              toInsert.push(opt);
+              continue;
+            }
+            const ex = existingById.get(matchedId);
+            const same = ex.optionLabel === opt.option_label && ex.optionText === opt.option_text && ex.isCorrect === opt.is_correct && ex.displayOrder === opt.display_order;
+            if (same) {
+              finalOptions.push({
+                id: ex.id,
+                question_id: ex.questionId,
+                option_label: ex.optionLabel,
+                option_text: ex.optionText,
+                is_correct: ex.isCorrect,
+                display_order: ex.displayOrder
+              });
+            } else {
+              optionsChanged = true;
+              const [updatedOpt] = await tx.update(questionOptions).set({
+                optionLabel: opt.option_label,
+                optionText: opt.option_text,
+                isCorrect: opt.is_correct,
+                displayOrder: opt.display_order
+              }).where(
+                and2(
+                  eq2(questionOptions.id, ex.id),
+                  eq2(questionOptions.questionId, question.id)
+                )
+              ).returning({
+                id: questionOptions.id,
+                questionId: questionOptions.questionId,
+                optionLabel: questionOptions.optionLabel,
+                optionText: questionOptions.optionText,
+                isCorrect: questionOptions.isCorrect,
+                displayOrder: questionOptions.displayOrder
+              });
+              if (updatedOpt) {
+                finalOptions.push({
+                  id: updatedOpt.id,
+                  question_id: updatedOpt.questionId,
+                  option_label: updatedOpt.optionLabel,
+                  option_text: updatedOpt.optionText,
+                  is_correct: updatedOpt.isCorrect,
+                  display_order: updatedOpt.displayOrder
+                });
+              }
+            }
+          }
+          if (unmatchedExisting.size > 0) {
+            optionsChanged = true;
+            await tx.delete(questionOptions).where(
+              and2(
+                eq2(questionOptions.questionId, question.id),
+                inArray2(questionOptions.id, Array.from(unmatchedExisting))
+              )
+            );
+          }
+          if (toInsert.length > 0) {
+            optionsChanged = true;
+            const insertedOpts = await tx.insert(questionOptions).values(
+              toInsert.map((o) => ({
+                questionId: question.id,
+                optionLabel: o.option_label,
+                optionText: o.option_text,
+                isCorrect: o.is_correct,
+                displayOrder: o.display_order
+              }))
+            ).returning({
+              id: questionOptions.id,
+              questionId: questionOptions.questionId,
+              optionLabel: questionOptions.optionLabel,
+              optionText: questionOptions.optionText,
+              isCorrect: questionOptions.isCorrect,
+              displayOrder: questionOptions.displayOrder
+            });
+            for (const o of insertedOpts) {
+              finalOptions.push({
+                id: o.id,
+                question_id: o.questionId,
+                option_label: o.optionLabel,
+                option_text: o.optionText,
+                is_correct: o.isCorrect,
+                display_order: o.displayOrder
+              });
+            }
+          }
+          finalOptions.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
+          return {
+            updated: true,
+            optionsChanged,
+            options: finalOptions
+          };
+        });
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminQuestionUpdate", error);
+      }
+    },
+    async persistAdminQuestionActiveStatus(questionId, isActive, updatedAt) {
+      try {
+        const rows = await client.update(questions).set({ isActive, updatedAt }).where(eq2(questions.id, questionId)).returning({ id: questions.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminQuestionActiveStatus", error);
+      }
+    },
+    async persistAdminResourceCreate(input) {
+      try {
+        const [inserted] = await client.insert(learningResources).values({
+          skillId: input.skill_id,
+          categoryId: input.category_id,
+          title: input.title,
+          provider: input.provider,
+          resourceType: input.resource_type,
+          externalUrl: input.external_url,
+          difficultyLevel: input.difficulty_level,
+          estimatedDuration: input.estimated_duration,
+          description: input.description,
+          availabilityStatus: input.availability_status,
+          createdBy: input.created_by
+        }).returning({ id: learningResources.id });
+        return inserted.id;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminResourceCreate", error);
+      }
+    },
+    async persistAdminResourceUpdate(input) {
+      try {
+        const rows = await client.update(learningResources).set({
+          skillId: input.skill_id,
+          categoryId: input.category_id,
+          title: input.title,
+          provider: input.provider,
+          resourceType: input.resource_type,
+          externalUrl: input.external_url,
+          difficultyLevel: input.difficulty_level,
+          estimatedDuration: input.estimated_duration,
+          description: input.description,
+          availabilityStatus: input.availability_status
+        }).where(eq2(learningResources.id, input.id)).returning({ id: learningResources.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("persistAdminResourceUpdate", error);
+      }
+    },
+    /**
+     * Deletes strictly the single target learning resource.
+     * Database foreign keys handle `SET NULL` on roadmap_activities/study_notes and
+     * `CASCADE` on resource-owned progress/visit/quiz tables.
+     */
+    async deleteAdminResource(resourceId) {
+      try {
+        const rows = await client.delete(learningResources).where(eq2(learningResources.id, resourceId)).returning({ id: learningResources.id });
+        return rows.length > 0;
+      } catch (error) {
+        throw wrapAdminDbError("deleteAdminResource", error);
+      }
+    }
+  };
+}
+var {
+  persistAdminUserStatus,
+  persistAdminCareerRoleCreate,
+  persistAdminCareerRoleUpdate,
+  persistAdminCategoryCreate,
+  persistAdminSkillCreate,
+  persistAdminSynonymCreate,
+  deleteAdminSynonym,
+  persistAdminJobDescriptionCreate,
+  replaceAdminJdExtractedSkills,
+  deleteAdminJobDescription,
+  persistAdminExtractedSkillReview,
+  persistAdminExtractedSkillsBulkApprove,
+  recalculateAndPersistAdminRoleWeights,
+  persistAdminWeightUpdateAndRenormalize,
+  persistAdminRoleWeights,
+  persistAdminRoleWeightsApproval,
+  persistAdminWeightUpdate,
+  persistAdminQuestionCreate,
+  persistAdminQuestionUpdate,
+  persistAdminQuestionActiveStatus,
+  persistAdminResourceCreate,
+  persistAdminResourceUpdate,
+  deleteAdminResource
+} = createAdminPersistence(db);
+
+// server/routes/admin.ts
+function bumpStoreSeq(id) {
+  if (id >= store.getSeq()) {
+    store.setSeq(id + 1);
+  }
+}
+function parsePositiveIntId(raw) {
+  if (typeof raw === "number") {
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^[1-9]\d*$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+var jdLocks = /* @__PURE__ */ new Map();
+async function withJdLock(jdId, fn) {
+  const prev = jdLocks.get(jdId) ?? Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => current);
+  jdLocks.set(jdId, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (jdLocks.get(jdId) === chained) {
+      jdLocks.delete(jdId);
+    }
+  }
+}
 var adminRouter = Router2();
 var upload = multer({
   storage: multer.memoryStorage(),
@@ -9013,15 +10127,25 @@ adminRouter.get("/students", (_req, res) => {
 });
 adminRouter.patch("/students/:studentId/status", async (req, res, next) => {
   try {
+    const studentId = parsePositiveIntId(req.params.studentId);
+    if (studentId === null) {
+      res.status(400).json({ detail: "Invalid student ID." });
+      return;
+    }
     const student = store.users.find(
-      (u) => u.id === Number(req.params.studentId) && u.role === "student"
+      (u) => u.id === studentId && u.role === "student"
     );
     if (!student) {
       res.status(404).json({ detail: "Student not found." });
       return;
     }
-    student.is_active = Boolean(req.body?.is_active);
-    await persistAdminSnapshot();
+    const nextIsActive = Boolean(req.body?.is_active);
+    const updated = await persistAdminUserStatus(student.id, nextIsActive);
+    if (!updated) {
+      res.status(404).json({ detail: "Student not found." });
+      return;
+    }
+    student.is_active = nextIsActive;
     res.json({ id: student.id, is_active: student.is_active });
   } catch (err) {
     next(err);
@@ -9036,8 +10160,7 @@ adminRouter.post("/roles", async (req, res, next) => {
     }
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const status = ["active", "planned", "archived"].includes(req.body?.status) ? req.body.status : "planned";
-    const role = {
-      id: store.nextId(),
+    const roleData = {
       slug,
       title,
       description: req.body?.description ?? null,
@@ -9045,8 +10168,10 @@ adminRouter.post("/roles", async (req, res, next) => {
       is_active: status === "active",
       display_order: store.careerRoles.length + 1
     };
+    const roleId = await persistAdminCareerRoleCreate(roleData);
+    bumpStoreSeq(roleId);
+    const role = { id: roleId, ...roleData };
     store.careerRoles.push(role);
-    await persistAdminSnapshot();
     res.status(201).json(role);
   } catch (err) {
     next(err);
@@ -9054,20 +10179,35 @@ adminRouter.post("/roles", async (req, res, next) => {
 });
 adminRouter.patch("/roles/:roleId", async (req, res, next) => {
   try {
-    const role = store.careerRoles.find((r) => r.id === Number(req.params.roleId));
+    const roleId = parsePositiveIntId(req.params.roleId);
+    if (roleId === null) {
+      res.status(400).json({ detail: "Invalid career role ID." });
+      return;
+    }
+    const role = store.careerRoles.find((r) => r.id === roleId);
     if (!role) {
       res.status(404).json({ detail: "Role not found." });
       return;
     }
-    if (typeof req.body?.title === "string" && req.body.title.trim()) {
-      role.title = req.body.title.trim();
+    const nextTitle = typeof req.body?.title === "string" && req.body.title.trim() ? req.body.title.trim() : role.title;
+    const nextDescription = req.body?.description !== void 0 ? req.body.description : role.description;
+    const nextStatus = ["active", "planned", "archived"].includes(req.body?.status) ? req.body.status : role.status;
+    const nextIsActive = nextStatus === "active";
+    const updated = await persistAdminCareerRoleUpdate({
+      id: role.id,
+      title: nextTitle,
+      description: nextDescription,
+      status: nextStatus,
+      is_active: nextIsActive
+    });
+    if (!updated) {
+      res.status(404).json({ detail: "Role not found." });
+      return;
     }
-    if (req.body?.description !== void 0) role.description = req.body.description;
-    if (["active", "planned", "archived"].includes(req.body?.status)) {
-      role.status = req.body.status;
-      role.is_active = role.status === "active";
-    }
-    await persistAdminSnapshot();
+    role.title = nextTitle;
+    role.description = nextDescription;
+    role.status = nextStatus;
+    role.is_active = nextIsActive;
     res.json(role);
   } catch (err) {
     next(err);
@@ -9081,8 +10221,7 @@ adminRouter.post("/categories", async (req, res, next) => {
       res.status(422).json({ detail: "Category name is required." });
       return;
     }
-    const cat = {
-      id: store.nextId(),
+    const catData = {
       career_role_id: careerRoleId,
       name,
       slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -9090,8 +10229,10 @@ adminRouter.post("/categories", async (req, res, next) => {
       description: req.body?.description ?? null,
       display_order: store.categories.filter((c) => c.career_role_id === careerRoleId).length + 1
     };
+    const catId = await persistAdminCategoryCreate(catData);
+    bumpStoreSeq(catId);
+    const cat = { id: catId, ...catData };
     store.categories.push(cat);
-    await persistAdminSnapshot();
     res.status(201).json(cat);
   } catch (err) {
     next(err);
@@ -9105,7 +10246,14 @@ function serializeAdminSkill(s) {
   };
 }
 adminRouter.get("/skills", (req, res) => {
-  const roleId = req.query.career_role_id ? Number(req.query.career_role_id) : null;
+  let roleId = null;
+  if (req.query.career_role_id !== void 0 && req.query.career_role_id !== "") {
+    roleId = parsePositiveIntId(req.query.career_role_id);
+    if (roleId === null) {
+      res.status(400).json({ detail: "Invalid career_role_id." });
+      return;
+    }
+  }
   const rows = store.skills.filter((s) => roleId === null || s.career_role_id === roleId).map(serializeAdminSkill);
   res.json(rows);
 });
@@ -9118,8 +10266,7 @@ adminRouter.post("/skills", async (req, res, next) => {
       res.status(422).json({ detail: "Skill name is required." });
       return;
     }
-    const skill = {
-      id: store.nextId(),
+    const skillData = {
       career_role_id: careerRoleId,
       category_id: categoryId,
       name,
@@ -9130,8 +10277,10 @@ adminRouter.post("/skills", async (req, res, next) => {
       target_score_pct: Number(req.body?.target_score_pct) || 75,
       is_active: true
     };
+    const skillId = await persistAdminSkillCreate(skillData);
+    bumpStoreSeq(skillId);
+    const skill = { id: skillId, ...skillData };
     store.skills.push(skill);
-    await persistAdminSnapshot();
     res.status(201).json(serializeAdminSkill(skill));
   } catch (err) {
     next(err);
@@ -9139,23 +10288,24 @@ adminRouter.post("/skills", async (req, res, next) => {
 });
 adminRouter.post("/synonyms", async (req, res, next) => {
   try {
-    const skillId = Number(req.body?.skill_id);
+    const skillId = parsePositiveIntId(req.body?.skill_id);
     const synText = String(req.body?.synonym ?? "").trim();
-    const skill = store.skills.find((s) => s.id === skillId);
+    const skill = skillId !== null ? store.skills.find((s) => s.id === skillId) : void 0;
     if (!skill || !synText) {
       res.status(422).json({ detail: "Valid skill_id and synonym are required." });
       return;
     }
-    const rec = {
-      id: store.nextId(),
+    const synData = {
       skill_id: skill.id,
       career_role_id: skill.career_role_id,
       synonym: synText,
       normalized_synonym: synText.toLowerCase(),
       source: "manual"
     };
+    const synId = await persistAdminSynonymCreate(synData);
+    bumpStoreSeq(synId);
+    const rec = { id: synId, ...synData };
     store.synonyms.push(rec);
-    await persistAdminSnapshot();
     res.status(201).json(rec);
   } catch (err) {
     next(err);
@@ -9163,9 +10313,17 @@ adminRouter.post("/synonyms", async (req, res, next) => {
 });
 adminRouter.delete("/synonyms/:synId", async (req, res, next) => {
   try {
-    const synId = Number(req.params.synId);
+    const synId = parsePositiveIntId(req.params.synId);
+    if (synId === null) {
+      res.status(400).json({ detail: "Invalid synonym ID." });
+      return;
+    }
+    const deleted = await deleteAdminSynonym(synId);
+    if (!deleted) {
+      res.status(404).json({ detail: "Synonym not found." });
+      return;
+    }
     store.synonyms = store.synonyms.filter((s) => s.id !== synId);
-    await persistAdminSnapshot();
     res.status(204).send();
   } catch (err) {
     next(err);
@@ -9225,8 +10383,7 @@ adminRouter.post("/job-descriptions", async (req, res, next) => {
       return;
     }
     const hash = computeContentHash(originalText);
-    const jd = {
-      id: store.nextId(),
+    const jdData = {
       career_role_id: careerRoleId,
       uploaded_by: req.user.id,
       job_title: String(req.body?.job_title ?? "QA Engineer").trim(),
@@ -9244,8 +10401,10 @@ adminRouter.post("/job-descriptions", async (req, res, next) => {
       processing_status: "pending",
       created_at: (/* @__PURE__ */ new Date()).toISOString()
     };
+    const jdId = await persistAdminJobDescriptionCreate(jdData);
+    bumpStoreSeq(jdId);
+    const jd = { id: jdId, ...jdData };
     store.jobDescriptions.push(jd);
-    await persistAdminSnapshot();
     res.status(201).json(serializeJd(jd));
   } catch (err) {
     next(err);
@@ -9260,8 +10419,7 @@ adminRouter.post("/job-descriptions/upload", upload.single("file"), async (req, 
       res.status(422).json({ detail: "Uploaded file contained no readable text." });
       return;
     }
-    const jd = {
-      id: store.nextId(),
+    const jdData = {
       career_role_id: Number(req.body?.career_role_id) || store.getActiveQaRole().id,
       uploaded_by: req.user.id,
       job_title: String(req.body?.job_title ?? file?.originalname ?? "Uploaded QA JD").trim(),
@@ -9279,8 +10437,10 @@ adminRouter.post("/job-descriptions/upload", upload.single("file"), async (req, 
       processing_status: "pending",
       created_at: (/* @__PURE__ */ new Date()).toISOString()
     };
+    const jdId = await persistAdminJobDescriptionCreate(jdData);
+    bumpStoreSeq(jdId);
+    const jd = { id: jdId, ...jdData };
     store.jobDescriptions.push(jd);
-    await persistAdminSnapshot();
     res.status(201).json(serializeJd(jd));
   } catch (err) {
     next(err);
@@ -9288,24 +10448,92 @@ adminRouter.post("/job-descriptions/upload", upload.single("file"), async (req, 
 });
 adminRouter.post("/job-descriptions/:jdId/extract", async (req, res, next) => {
   try {
-    const jd = store.jobDescriptions.find((j) => j.id === Number(req.params.jdId));
-    if (!jd) {
+    const jdId = parsePositiveIntId(req.params.jdId);
+    if (jdId === null) {
+      res.status(400).json({ detail: "Invalid job description ID." });
+      return;
+    }
+    const result = await withJdLock(jdId, async () => {
+      const jd = store.jobDescriptions.find((j) => j.id === jdId);
+      if (!jd) {
+        return { status: 404, created: [] };
+      }
+      const roleSkills = store.skills.filter((s) => s.career_role_id === jd.career_role_id && s.is_active).map((s) => ({
+        id: s.id,
+        name: s.name,
+        normalized_name: s.normalized_name,
+        synonyms: store.synonyms.filter((syn) => syn.skill_id === s.id).map((syn) => ({
+          synonym: syn.synonym,
+          normalized_synonym: syn.normalized_synonym
+        }))
+      }));
+      const matches = extractSkillsFromText(jd.original_text, roleSkills);
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const cleanedText = jd.original_text.trim().replace(/\s+/g, " ");
+      const extractionInputs = matches.map((m) => ({
+        job_description_id: jd.id,
+        skill_id: m.skill_id,
+        raw_term: m.raw_term,
+        matched_method: m.matched_method,
+        confidence_score: m.confidence_score,
+        emphasis_label: m.emphasis_label,
+        emphasis_score: m.emphasis_score,
+        source_excerpt: m.source_excerpt,
+        review_status: "pending_review",
+        review_notes: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        updated_at: nowIso
+      }));
+      const persisted = await replaceAdminJdExtractedSkills(
+        jd.id,
+        "processed",
+        cleanedText,
+        extractionInputs
+      );
+      if (!persisted.updated) {
+        return { status: 404, created: [] };
+      }
+      const currentJd = store.jobDescriptions.find((j) => j.id === jdId);
+      if (!currentJd) {
+        return { status: 404, created: [] };
+      }
+      for (const row of persisted.inserted) {
+        bumpStoreSeq(row.id);
+      }
+      store.extractedSkills = store.extractedSkills.filter((e) => e.job_description_id !== jdId);
+      store.extractedSkills.push(...persisted.inserted);
+      currentJd.processing_status = "processed";
+      currentJd.cleaned_text = cleanedText;
+      return { status: 200, created: persisted.inserted.map(serializeExtracted) };
+    });
+    if (result.status === 404) {
       res.status(404).json({ detail: "Job description not found." });
       return;
     }
-    const created = store.runExtractionForJd(jd, false, null);
-    await persistAdminSnapshot();
-    res.json(created.map(serializeExtracted));
+    res.json(result.created);
   } catch (err) {
     next(err);
   }
 });
 adminRouter.delete("/job-descriptions/:jdId", async (req, res, next) => {
   try {
-    const jdId = Number(req.params.jdId);
-    store.jobDescriptions = store.jobDescriptions.filter((j) => j.id !== jdId);
-    store.extractedSkills = store.extractedSkills.filter((e) => e.job_description_id !== jdId);
-    await persistAdminSnapshot();
+    const jdId = parsePositiveIntId(req.params.jdId);
+    if (jdId === null) {
+      res.status(400).json({ detail: "Invalid job description ID." });
+      return;
+    }
+    const deleted = await withJdLock(jdId, async () => {
+      const ok = await deleteAdminJobDescription(jdId);
+      if (!ok) return false;
+      store.jobDescriptions = store.jobDescriptions.filter((j) => j.id !== jdId);
+      store.extractedSkills = store.extractedSkills.filter((e) => e.job_description_id !== jdId);
+      return true;
+    });
+    if (!deleted) {
+      res.status(404).json({ detail: "Job description not found." });
+      return;
+    }
     res.status(204).send();
   } catch (err) {
     next(err);
@@ -9342,41 +10570,73 @@ adminRouter.get("/extracted-skills", (req, res) => {
 });
 adminRouter.patch("/extracted-skills/:extId/review", async (req, res, next) => {
   try {
-    const ext = store.extractedSkills.find((e) => e.id === Number(req.params.extId));
+    const extId = parsePositiveIntId(req.params.extId);
+    if (extId === null) {
+      res.status(400).json({ detail: "Invalid extracted skill ID." });
+      return;
+    }
+    const ext = store.extractedSkills.find((e) => e.id === extId);
     if (!ext) {
       res.status(404).json({ detail: "Extracted skill record not found." });
       return;
     }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     const status = req.body?.review_status;
-    if (["pending_review", "approved", "corrected", "rejected"].includes(status)) {
-      ext.review_status = status;
-    }
+    const nextStatus = ["pending_review", "approved", "corrected", "rejected"].includes(status) ? status : ext.review_status;
+    let nextSkillId = ext.skill_id;
     if (req.body?.skill_id !== void 0) {
-      ext.skill_id = req.body.skill_id === null ? null : Number(req.body.skill_id);
+      if (req.body.skill_id === null) {
+        nextSkillId = null;
+      } else {
+        const parsedSkillId = parsePositiveIntId(req.body.skill_id);
+        if (parsedSkillId === null) {
+          res.status(400).json({ detail: "Invalid skill_id." });
+          return;
+        }
+        nextSkillId = parsedSkillId;
+      }
     }
-    if (typeof req.body?.emphasis_label === "string") {
-      ext.emphasis_label = req.body.emphasis_label;
-      ext.emphasis_score = ext.emphasis_label === "required" ? 1 : ext.emphasis_label === "preferred" ? 0.6 : 0.75;
+    const nextEmphasisLabel = typeof req.body?.emphasis_label === "string" ? req.body.emphasis_label : ext.emphasis_label;
+    const nextEmphasisScore = typeof req.body?.emphasis_label === "string" ? nextEmphasisLabel === "required" ? 1 : nextEmphasisLabel === "preferred" ? 0.6 : 0.75 : ext.emphasis_score;
+    const nextReviewNotes = typeof req.body?.review_notes === "string" ? req.body.review_notes : ext.review_notes;
+    const targetSkillForSyn = status === "corrected" && req.body?.add_synonym && nextSkillId ? store.skills.find((s) => s.id === nextSkillId) ?? null : null;
+    const newSynData = targetSkillForSyn ? {
+      skill_id: targetSkillForSyn.id,
+      career_role_id: targetSkillForSyn.career_role_id,
+      synonym: ext.raw_term,
+      normalized_synonym: ext.raw_term.toLowerCase(),
+      source: "admin_correction"
+    } : null;
+    const { updated, synonymId } = await persistAdminExtractedSkillReview(
+      {
+        id: ext.id,
+        skill_id: nextSkillId,
+        emphasis_label: nextEmphasisLabel,
+        emphasis_score: nextEmphasisScore,
+        review_status: nextStatus,
+        review_notes: nextReviewNotes,
+        reviewed_by: req.user.id,
+        reviewed_at: nowIso,
+        updated_at: nowIso
+      },
+      newSynData
+    );
+    if (!updated) {
+      res.status(404).json({ detail: "Extracted skill record not found." });
+      return;
     }
-    if (typeof req.body?.review_notes === "string") ext.review_notes = req.body.review_notes;
+    ext.review_status = nextStatus;
+    ext.skill_id = nextSkillId;
+    ext.emphasis_label = nextEmphasisLabel;
+    ext.emphasis_score = nextEmphasisScore;
+    ext.review_notes = nextReviewNotes;
     ext.reviewed_by = req.user.id;
     ext.reviewed_at = nowIso;
     ext.updated_at = nowIso;
-    if (status === "corrected" && req.body?.add_synonym && ext.skill_id) {
-      const skill = store.skills.find((s) => s.id === ext.skill_id);
-      if (skill) {
-        store.synonyms.push({
-          id: store.nextId(),
-          skill_id: skill.id,
-          career_role_id: skill.career_role_id,
-          synonym: ext.raw_term,
-          normalized_synonym: ext.raw_term.toLowerCase(),
-          source: "admin_correction"
-        });
-      }
+    if (newSynData && synonymId !== null) {
+      bumpStoreSeq(synonymId);
+      store.synonyms.push({ id: synonymId, ...newSynData });
     }
-    await persistAdminSnapshot();
     res.json(serializeExtracted(ext));
   } catch (err) {
     next(err);
@@ -9384,20 +10644,36 @@ adminRouter.patch("/extracted-skills/:extId/review", async (req, res, next) => {
 });
 adminRouter.post("/extracted-skills/bulk-approve", async (req, res, next) => {
   try {
-    const ids = Array.isArray(req.body?.extracted_ids) ? req.body.extracted_ids : [];
+    const rawIds = req.body?.extracted_ids;
+    if (!Array.isArray(rawIds)) {
+      res.status(400).json({ detail: "extracted_ids must be an array of positive integers." });
+      return;
+    }
+    const validIds = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const item of rawIds) {
+      const parsed = parsePositiveIntId(item);
+      if (parsed === null) {
+        res.status(400).json({ detail: "All extracted_ids must be positive integers." });
+        return;
+      }
+      if (!seen.has(parsed)) {
+        seen.add(parsed);
+        validIds.push(parsed);
+      }
+    }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    let approvedCount = 0;
+    const approvedIds = await persistAdminExtractedSkillsBulkApprove(validIds, req.user.id, nowIso);
+    const approvedSet = new Set(approvedIds);
     for (const e of store.extractedSkills) {
-      if (ids.includes(e.id) && e.review_status !== "approved") {
+      if (approvedSet.has(e.id)) {
         e.review_status = "approved";
         e.reviewed_by = req.user.id;
         e.reviewed_at = nowIso;
         e.updated_at = nowIso;
-        approvedCount += 1;
       }
     }
-    await persistAdminSnapshot();
-    res.json({ approved_count: approvedCount });
+    res.json({ approved_count: approvedIds.length });
   } catch (err) {
     next(err);
   }
@@ -9413,18 +10689,59 @@ function serializeWeight(w) {
   };
 }
 adminRouter.get("/weights", (req, res) => {
-  const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+  let roleId = store.getActiveQaRole().id;
+  if (req.query.career_role_id !== void 0 && req.query.career_role_id !== "") {
+    const parsed = parsePositiveIntId(req.query.career_role_id);
+    if (parsed === null) {
+      res.status(400).json({ detail: "Invalid career_role_id." });
+      return;
+    }
+    roleId = parsed;
+  }
   const rows = store.weights.filter((w) => w.career_role_id === roleId).sort((a, b) => b.normalized_weight - a.normalized_weight).map(serializeWeight);
   res.json(rows);
 });
 adminRouter.post("/weights/recalculate", async (req, res, next) => {
   try {
-    const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+    let roleId = store.getActiveQaRole().id;
+    if (req.query.career_role_id !== void 0 && req.query.career_role_id !== "") {
+      const parsed = parsePositiveIntId(req.query.career_role_id);
+      if (parsed === null) {
+        res.status(400).json({ detail: "Invalid career_role_id." });
+        return;
+      }
+      roleId = parsed;
+    }
     const autoApprove = String(req.query.auto_approve) === "true";
-    const rows = store.recalculateRoleWeights(roleId, autoApprove, autoApprove ? req.user.id : null);
-    await persistAdminSnapshot();
+    const approverId = autoApprove ? req.user.id : null;
+    const referenceDateIso = "2026-12-01";
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const persistedRows = await recalculateAndPersistAdminRoleWeights({
+      careerRoleId: roleId,
+      autoApprove,
+      approverId,
+      referenceDateIso,
+      methodologyNote: METHODOLOGY_NOTE,
+      nowIso
+    });
+    for (const row of persistedRows) {
+      bumpStoreSeq(row.id);
+      const existingById = store.weights.find((w) => w.id === row.id);
+      if (existingById) {
+        Object.assign(existingById, row);
+        continue;
+      }
+      const existingByPair = store.weights.find(
+        (w) => w.career_role_id === row.career_role_id && w.skill_id === row.skill_id
+      );
+      if (existingByPair) {
+        Object.assign(existingByPair, row);
+      } else {
+        store.weights.push(row);
+      }
+    }
     res.json(
-      rows.sort((a, b) => b.normalized_weight - a.normalized_weight).map(serializeWeight)
+      [...persistedRows].sort((a, b) => b.normalized_weight - a.normalized_weight).map(serializeWeight)
     );
   } catch (err) {
     next(err);
@@ -9432,47 +10749,114 @@ adminRouter.post("/weights/recalculate", async (req, res, next) => {
 });
 adminRouter.post("/weights/approve-all", async (req, res, next) => {
   try {
-    const roleId = Number(req.query.career_role_id) || store.getActiveQaRole().id;
+    let roleId = store.getActiveQaRole().id;
+    if (req.query.career_role_id !== void 0 && req.query.career_role_id !== "") {
+      const parsed = parsePositiveIntId(req.query.career_role_id);
+      if (parsed === null) {
+        res.status(400).json({ detail: "Invalid career_role_id." });
+        return;
+      }
+      roleId = parsed;
+    }
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const approvedIds = await persistAdminRoleWeightsApproval(roleId, req.user.id, nowIso);
+    if (approvedIds.length === 0) {
+      res.status(404).json({ detail: "No skill weights found for this career role." });
+      return;
+    }
+    const approvedSet = new Set(approvedIds);
     for (const w of store.weights) {
-      if (w.career_role_id === roleId) {
+      if (approvedSet.has(w.id)) {
         w.review_status = "approved";
         w.approved_by = req.user.id;
         w.approved_at = nowIso;
       }
     }
-    await persistAdminSnapshot();
-    res.json({ ok: true });
+    res.json({ ok: true, approved_count: approvedIds.length });
   } catch (err) {
     next(err);
   }
 });
 adminRouter.patch("/weights/:weightId", async (req, res, next) => {
   try {
-    const w = store.weights.find((item) => item.id === Number(req.params.weightId));
+    const weightId = parsePositiveIntId(req.params.weightId);
+    if (weightId === null) {
+      res.status(400).json({ detail: "Invalid weight ID." });
+      return;
+    }
+    const w = store.weights.find((item) => item.id === weightId);
     if (!w) {
       res.status(404).json({ detail: "Weight record not found." });
       return;
     }
-    if (typeof req.body?.frequency_norm === "number") w.frequency_norm = req.body.frequency_norm;
-    if (typeof req.body?.recency_norm === "number") w.recency_norm = req.body.recency_norm;
-    if (typeof req.body?.emphasis_norm === "number") w.emphasis_norm = req.body.emphasis_norm;
-    w.calculated_weight = round2(0.5 * w.frequency_norm + 0.3 * w.recency_norm + 0.2 * w.emphasis_norm);
-    if (["pending_review", "approved", "overridden"].includes(req.body?.review_status)) {
-      w.review_status = req.body.review_status;
-    }
-    if (req.body?.review_status === "approved" || req.body?.review_status === "overridden") {
-      w.approved_by = req.user.id;
-      w.approved_at = (/* @__PURE__ */ new Date()).toISOString();
-    }
+    const hasFreq = typeof req.body?.frequency_norm === "number" && Number.isFinite(req.body.frequency_norm);
+    const hasRecency = typeof req.body?.recency_norm === "number" && Number.isFinite(req.body.recency_norm);
+    const hasEmphasis = typeof req.body?.emphasis_norm === "number" && Number.isFinite(req.body.emphasis_norm);
+    const nextStatus = ["pending_review", "approved", "overridden"].includes(req.body?.review_status) ? req.body.review_status : void 0;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
     if (req.body?.recalculate_normalized) {
-      const roleWeights = store.weights.filter((item) => item.career_role_id === w.career_role_id);
-      const total = roleWeights.reduce((s, item) => s + item.calculated_weight, 0);
-      for (const rw of roleWeights) {
-        rw.normalized_weight = total > 0 ? round2(rw.calculated_weight / total * 100) : rw.normalized_weight;
+      const result = await persistAdminWeightUpdateAndRenormalize({
+        id: w.id,
+        frequency_norm: hasFreq ? req.body.frequency_norm : void 0,
+        recency_norm: hasRecency ? req.body.recency_norm : void 0,
+        emphasis_norm: hasEmphasis ? req.body.emphasis_norm : void 0,
+        review_status: nextStatus,
+        approver_id: req.user.id,
+        approved_at: nowIso
+      });
+      if (!result.updated || !result.updatedWeight) {
+        res.status(404).json({ detail: "Weight record not found." });
+        return;
       }
+      for (const row of result.roleWeights) {
+        bumpStoreSeq(row.id);
+        const target = store.weights.find((item) => item.id === row.id);
+        if (target) {
+          Object.assign(target, row);
+        } else {
+          const byPair = store.weights.find(
+            (item) => item.career_role_id === row.career_role_id && item.skill_id === row.skill_id
+          );
+          if (byPair) {
+            Object.assign(byPair, row);
+          } else {
+            store.weights.push(row);
+          }
+        }
+      }
+      res.json(serializeWeight(result.updatedWeight));
+      return;
     }
-    await persistAdminSnapshot();
+    const nextFreq = hasFreq ? req.body.frequency_norm : w.frequency_norm;
+    const nextRecency = hasRecency ? req.body.recency_norm : w.recency_norm;
+    const nextEmphasis = hasEmphasis ? req.body.emphasis_norm : w.emphasis_norm;
+    const nextCalculated = round2(0.5 * nextFreq + 0.3 * nextRecency + 0.2 * nextEmphasis);
+    const resolvedStatus = nextStatus ?? w.review_status;
+    const approving = nextStatus === "approved" || nextStatus === "overridden";
+    const nextApprovedBy = approving ? req.user.id : w.approved_by;
+    const nextApprovedAt = approving ? nowIso : w.approved_at;
+    const updated = await persistAdminWeightUpdate({
+      id: w.id,
+      frequency_norm: nextFreq,
+      recency_norm: nextRecency,
+      emphasis_norm: nextEmphasis,
+      calculated_weight: nextCalculated,
+      normalized_weight: w.normalized_weight,
+      review_status: resolvedStatus,
+      approved_by: nextApprovedBy,
+      approved_at: nextApprovedAt
+    });
+    if (!updated) {
+      res.status(404).json({ detail: "Weight record not found." });
+      return;
+    }
+    w.frequency_norm = nextFreq;
+    w.recency_norm = nextRecency;
+    w.emphasis_norm = nextEmphasis;
+    w.calculated_weight = nextCalculated;
+    w.review_status = resolvedStatus;
+    w.approved_by = nextApprovedBy;
+    w.approved_at = nextApprovedAt;
     res.json(serializeWeight(w));
   } catch (err) {
     next(err);
@@ -9501,9 +10885,7 @@ adminRouter.get("/questions", (_req, res) => {
 adminRouter.post("/questions", async (req, res, next) => {
   try {
     const body = req.body ?? {};
-    const qId = store.nextId();
-    const question = {
-      id: qId,
+    const questionData = {
       career_role_id: Number(body.career_role_id) || store.getActiveQaRole().id,
       category_id: Number(body.category_id) || store.categories[0]?.id,
       skill_id: Number(body.skill_id) || store.skills[0]?.id,
@@ -9518,19 +10900,21 @@ adminRouter.post("/questions", async (req, res, next) => {
       created_by: req.user.id,
       updated_at: (/* @__PURE__ */ new Date()).toISOString()
     };
+    const rawOpts = Array.isArray(body.options) ? body.options : [];
+    const optionInputs = rawOpts.map((o, idx) => ({
+      option_label: o.option_label ?? String.fromCharCode(65 + idx),
+      option_text: String(o.option_text ?? ""),
+      is_correct: Boolean(o.is_correct),
+      display_order: idx + 1
+    }));
+    const { questionId, options } = await persistAdminQuestionCreate(questionData, optionInputs);
+    bumpStoreSeq(questionId);
+    const question = { id: questionId, ...questionData };
     store.questions.push(question);
-    const opts = Array.isArray(body.options) ? body.options : [];
-    opts.forEach((o, idx) => {
-      store.options.push({
-        id: store.nextId(),
-        question_id: qId,
-        option_label: o.option_label ?? String.fromCharCode(65 + idx),
-        option_text: String(o.option_text ?? ""),
-        is_correct: Boolean(o.is_correct),
-        display_order: idx + 1
-      });
-    });
-    await persistAdminSnapshot();
+    for (const opt of options) {
+      bumpStoreSeq(opt.id);
+      store.options.push(opt);
+    }
     res.status(201).json(serializeAdminQuestion(question));
   } catch (err) {
     next(err);
@@ -9538,41 +10922,78 @@ adminRouter.post("/questions", async (req, res, next) => {
 });
 adminRouter.put("/questions/:questionId", async (req, res, next) => {
   try {
-    const q = store.questions.find((item) => item.id === Number(req.params.questionId));
+    const questionId = parsePositiveIntId(req.params.questionId);
+    if (questionId === null) {
+      res.status(400).json({ detail: "Invalid question ID." });
+      return;
+    }
+    const q = store.questions.find((item) => item.id === questionId);
     if (!q) {
       res.status(404).json({ detail: "Question not found." });
       return;
     }
     const body = req.body ?? {};
-    if (body.category_id) q.category_id = Number(body.category_id);
-    if (body.skill_id) q.skill_id = Number(body.skill_id);
-    if (body.question_type === "objective" || body.question_type === "scenario_based") {
-      q.question_type = body.question_type;
+    let nextCategoryId = q.category_id;
+    if (body.category_id !== void 0) {
+      const parsedCat = parsePositiveIntId(body.category_id);
+      if (parsedCat === null) {
+        res.status(400).json({ detail: "Invalid category_id." });
+        return;
+      }
+      nextCategoryId = parsedCat;
     }
-    if (["basic", "intermediate", "advanced"].includes(body.competency_level)) {
-      q.competency_level = body.competency_level;
+    let nextSkillId = q.skill_id;
+    if (body.skill_id !== void 0) {
+      const parsedSkill = parsePositiveIntId(body.skill_id);
+      if (parsedSkill === null) {
+        res.status(400).json({ detail: "Invalid skill_id." });
+        return;
+      }
+      nextSkillId = parsedSkill;
     }
-    if (body.scenario_text !== void 0) q.scenario_text = body.scenario_text;
-    if (typeof body.question_text === "string" && body.question_text.trim()) {
-      q.question_text = body.question_text.trim();
+    const nextQuestion = {
+      id: q.id,
+      category_id: nextCategoryId,
+      skill_id: nextSkillId,
+      question_type: body.question_type === "objective" || body.question_type === "scenario_based" ? body.question_type : q.question_type,
+      competency_level: ["basic", "intermediate", "advanced"].includes(body.competency_level) ? body.competency_level : q.competency_level,
+      scenario_text: body.scenario_text !== void 0 ? body.scenario_text : q.scenario_text,
+      question_text: typeof body.question_text === "string" && body.question_text.trim() ? body.question_text.trim() : q.question_text,
+      explanation: body.explanation !== void 0 ? body.explanation : q.explanation,
+      is_active: typeof body.is_active === "boolean" ? body.is_active : q.is_active,
+      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    const newOptionInputs = Array.isArray(body.options) ? body.options.map((o, idx) => {
+      const parsedOptId = parsePositiveIntId(o?.id);
+      return {
+        ...parsedOptId !== null ? { id: parsedOptId } : {},
+        option_label: o.option_label ?? String.fromCharCode(65 + idx),
+        option_text: String(o.option_text ?? ""),
+        is_correct: Boolean(o.is_correct),
+        display_order: idx + 1
+      };
+    }) : void 0;
+    const result = await persistAdminQuestionUpdate(nextQuestion, newOptionInputs);
+    if (!result.updated) {
+      res.status(404).json({ detail: "Question not found." });
+      return;
     }
-    if (body.explanation !== void 0) q.explanation = body.explanation;
-    if (typeof body.is_active === "boolean") q.is_active = body.is_active;
-    q.updated_at = (/* @__PURE__ */ new Date()).toISOString();
-    if (Array.isArray(body.options)) {
+    q.category_id = nextQuestion.category_id;
+    q.skill_id = nextQuestion.skill_id;
+    q.question_type = nextQuestion.question_type;
+    q.competency_level = nextQuestion.competency_level;
+    q.scenario_text = nextQuestion.scenario_text;
+    q.question_text = nextQuestion.question_text;
+    q.explanation = nextQuestion.explanation;
+    q.is_active = nextQuestion.is_active;
+    q.updated_at = nextQuestion.updated_at;
+    if (result.options !== null) {
       store.options = store.options.filter((o) => o.question_id !== q.id);
-      body.options.forEach((o, idx) => {
-        store.options.push({
-          id: store.nextId(),
-          question_id: q.id,
-          option_label: o.option_label ?? String.fromCharCode(65 + idx),
-          option_text: String(o.option_text ?? ""),
-          is_correct: Boolean(o.is_correct),
-          display_order: idx + 1
-        });
-      });
+      for (const opt of result.options) {
+        bumpStoreSeq(opt.id);
+        store.options.push(opt);
+      }
     }
-    await persistAdminSnapshot();
     res.json(serializeAdminQuestion(q));
   } catch (err) {
     next(err);
@@ -9580,14 +11001,25 @@ adminRouter.put("/questions/:questionId", async (req, res, next) => {
 });
 adminRouter.delete("/questions/:questionId", async (req, res, next) => {
   try {
-    const qId = Number(req.params.questionId);
+    const qId = parsePositiveIntId(req.params.questionId);
+    if (qId === null) {
+      res.status(400).json({ detail: "Invalid question ID." });
+      return;
+    }
     const q = store.questions.find((item) => item.id === qId);
     if (!q) {
       res.status(404).json({ detail: "Question not found." });
       return;
     }
-    q.is_active = !q.is_active;
-    await persistAdminSnapshot();
+    const nextIsActive = !q.is_active;
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const updated = await persistAdminQuestionActiveStatus(q.id, nextIsActive, updatedAt);
+    if (!updated) {
+      res.status(404).json({ detail: "Question not found." });
+      return;
+    }
+    q.is_active = nextIsActive;
+    q.updated_at = updatedAt;
     res.json({ message: q.is_active ? "Question restored." : "Question archived." });
   } catch (err) {
     next(err);
@@ -9605,8 +11037,7 @@ adminRouter.post("/resources", async (req, res, next) => {
     }
     const skillId = Number(body.skill_id) || store.skills[0]?.id;
     const skill = store.skills.find((s) => s.id === skillId);
-    const rec = {
-      id: store.nextId(),
+    const resourceData = {
       skill_id: skillId,
       category_id: skill?.category_id ?? null,
       title: String(body.title ?? "").trim(),
@@ -9619,8 +11050,10 @@ adminRouter.post("/resources", async (req, res, next) => {
       availability_status: String(body.availability_status ?? "available"),
       created_by: req.user.id
     };
+    const resourceId = await persistAdminResourceCreate(resourceData);
+    bumpStoreSeq(resourceId);
+    const rec = { id: resourceId, ...resourceData };
     store.resources.push(rec);
-    await persistAdminSnapshot();
     res.status(201).json(store.serializeResource(rec));
   } catch (err) {
     next(err);
@@ -9628,31 +11061,54 @@ adminRouter.post("/resources", async (req, res, next) => {
 });
 adminRouter.put("/resources/:resourceId", async (req, res, next) => {
   try {
-    const r = store.resources.find((item) => item.id === Number(req.params.resourceId));
+    const resourceId = parsePositiveIntId(req.params.resourceId);
+    if (resourceId === null) {
+      res.status(400).json({ detail: "Invalid resource ID." });
+      return;
+    }
+    const r = store.resources.find((item) => item.id === resourceId);
     if (!r) {
       res.status(404).json({ detail: "Resource not found." });
       return;
     }
     const body = req.body ?? {};
+    let nextExternalUrl = r.external_url;
     if (body.external_url !== void 0) {
       if (!isValidHttpUrl(body.external_url)) {
         res.status(422).json({ detail: "A valid http(s) external resource URL is required." });
         return;
       }
-      r.external_url = String(body.external_url).trim();
+      nextExternalUrl = String(body.external_url).trim();
     }
-    if (body.skill_id) {
-      r.skill_id = Number(body.skill_id);
-      r.category_id = store.skills.find((s) => s.id === r.skill_id)?.category_id ?? r.category_id;
+    let nextSkillId = r.skill_id;
+    if (body.skill_id !== void 0) {
+      const parsedSkillId = parsePositiveIntId(body.skill_id);
+      if (parsedSkillId === null) {
+        res.status(400).json({ detail: "Invalid skill_id." });
+        return;
+      }
+      nextSkillId = parsedSkillId;
     }
-    if (body.title !== void 0) r.title = String(body.title).trim();
-    if (body.provider !== void 0) r.provider = String(body.provider).trim();
-    if (body.resource_type !== void 0) r.resource_type = String(body.resource_type);
-    if (body.difficulty_level !== void 0) r.difficulty_level = String(body.difficulty_level);
-    if (body.estimated_duration !== void 0) r.estimated_duration = body.estimated_duration;
-    if (body.description !== void 0) r.description = body.description;
-    if (body.availability_status !== void 0) r.availability_status = String(body.availability_status);
-    await persistAdminSnapshot();
+    const nextCategoryId = body.skill_id !== void 0 ? store.skills.find((s) => s.id === nextSkillId)?.category_id ?? r.category_id : r.category_id;
+    const nextResource = {
+      id: r.id,
+      skill_id: nextSkillId,
+      category_id: nextCategoryId,
+      title: body.title !== void 0 ? String(body.title).trim() : r.title,
+      provider: body.provider !== void 0 ? String(body.provider).trim() : r.provider,
+      resource_type: body.resource_type !== void 0 ? String(body.resource_type) : r.resource_type,
+      external_url: nextExternalUrl,
+      difficulty_level: body.difficulty_level !== void 0 ? String(body.difficulty_level) : r.difficulty_level,
+      estimated_duration: body.estimated_duration !== void 0 ? body.estimated_duration : r.estimated_duration,
+      description: body.description !== void 0 ? body.description : r.description,
+      availability_status: body.availability_status !== void 0 ? String(body.availability_status) : r.availability_status
+    };
+    const updated = await persistAdminResourceUpdate(nextResource);
+    if (!updated) {
+      res.status(404).json({ detail: "Resource not found." });
+      return;
+    }
+    Object.assign(r, nextResource);
     res.json(store.serializeResource(r));
   } catch (err) {
     next(err);
@@ -9660,9 +11116,17 @@ adminRouter.put("/resources/:resourceId", async (req, res, next) => {
 });
 adminRouter.delete("/resources/:resourceId", async (req, res, next) => {
   try {
-    const id = Number(req.params.resourceId);
+    const id = parsePositiveIntId(req.params.resourceId);
+    if (id === null) {
+      res.status(400).json({ detail: "Invalid resource ID." });
+      return;
+    }
+    const deleted = await deleteAdminResource(id);
+    if (!deleted) {
+      res.status(404).json({ detail: "Resource not found." });
+      return;
+    }
     store.resources = store.resources.filter((r) => r.id !== id);
-    await persistAdminSnapshot();
     res.status(204).send();
   } catch (err) {
     next(err);
@@ -10108,7 +11572,7 @@ async function extractResumeText(buffer, ext) {
 }
 
 // server/resumePersistence.ts
-import { and as and2, desc, eq as eq2 } from "drizzle-orm";
+import { and as and3, desc, eq as eq3 } from "drizzle-orm";
 var resumeMetadataColumns = {
   id: resumes.id,
   userId: resumes.userId,
@@ -10126,17 +11590,17 @@ var resumeMetadataColumns = {
   updatedAt: resumes.updatedAt
 };
 async function getActiveResumeForUser(userId) {
-  const rows = await db.select(resumeMetadataColumns).from(resumes).where(and2(eq2(resumes.userId, userId), eq2(resumes.isActive, true))).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(1);
+  const rows = await db.select(resumeMetadataColumns).from(resumes).where(and3(eq3(resumes.userId, userId), eq3(resumes.isActive, true))).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(1);
   return rows[0] ?? null;
 }
 async function listResumesForUser(userId) {
-  return db.select(resumeMetadataColumns).from(resumes).where(eq2(resumes.userId, userId)).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(30);
+  return db.select(resumeMetadataColumns).from(resumes).where(eq3(resumes.userId, userId)).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(30);
 }
 async function getResumeByIdForUser(userId, resumeId) {
   const rows = await db.select({
     ...resumeMetadataColumns,
     extractedText: resumes.extractedText
-  }).from(resumes).where(and2(eq2(resumes.id, resumeId), eq2(resumes.userId, userId))).limit(1);
+  }).from(resumes).where(and3(eq3(resumes.id, resumeId), eq3(resumes.userId, userId))).limit(1);
   return rows[0] ?? null;
 }
 async function getResumeFileForUser(userId, resumeId) {
@@ -10148,13 +11612,13 @@ async function getResumeFileForUser(userId, resumeId) {
     fileExt: resumes.fileExt,
     fileSizeBytes: resumes.fileSizeBytes,
     fileDataBase64: resumes.fileDataBase64
-  }).from(resumes).where(and2(eq2(resumes.id, resumeId), eq2(resumes.userId, userId))).limit(1);
+  }).from(resumes).where(and3(eq3(resumes.id, resumeId), eq3(resumes.userId, userId))).limit(1);
   return rows[0] ?? null;
 }
 async function createResumeRecord(params) {
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
   return db.transaction(async (tx) => {
-    await tx.update(resumes).set({ isActive: false, updatedAt: nowIso }).where(and2(eq2(resumes.userId, params.userId), eq2(resumes.isActive, true)));
+    await tx.update(resumes).set({ isActive: false, updatedAt: nowIso }).where(and3(eq3(resumes.userId, params.userId), eq3(resumes.isActive, true)));
     const inserted = await tx.insert(resumes).values({
       userId: params.userId,
       originalFilename: params.originalFilename,
@@ -10177,14 +11641,14 @@ async function createResumeRecord(params) {
 }
 async function deleteResumeForUser(userId, resumeId) {
   return db.transaction(async (tx) => {
-    const deleted = await tx.delete(resumes).where(and2(eq2(resumes.id, resumeId), eq2(resumes.userId, userId))).returning({ id: resumes.id, wasActive: resumes.isActive });
+    const deleted = await tx.delete(resumes).where(and3(eq3(resumes.id, resumeId), eq3(resumes.userId, userId))).returning({ id: resumes.id, wasActive: resumes.isActive });
     if (deleted.length === 0) {
       return false;
     }
     if (deleted[0].wasActive) {
-      const nextLatest = await tx.select({ id: resumes.id }).from(resumes).where(eq2(resumes.userId, userId)).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(1);
+      const nextLatest = await tx.select({ id: resumes.id }).from(resumes).where(eq3(resumes.userId, userId)).orderBy(desc(resumes.uploadedAt), desc(resumes.id)).limit(1);
       if (nextLatest.length > 0) {
-        await tx.update(resumes).set({ isActive: true, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }).where(and2(eq2(resumes.id, nextLatest[0].id), eq2(resumes.userId, userId)));
+        await tx.update(resumes).set({ isActive: true, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }).where(and3(eq3(resumes.id, nextLatest[0].id), eq3(resumes.userId, userId)));
       }
     }
     return true;
@@ -10197,14 +11661,14 @@ async function createResumeAnalysis(params) {
     createdAt: nowIso
   }).returning();
   const row = inserted[0];
-  const fileRow = await db.select({ originalFilename: resumes.originalFilename }).from(resumes).where(and2(eq2(resumes.id, params.resumeId), eq2(resumes.userId, params.userId))).limit(1);
+  const fileRow = await db.select({ originalFilename: resumes.originalFilename }).from(resumes).where(and3(eq3(resumes.id, params.resumeId), eq3(resumes.userId, params.userId))).limit(1);
   return {
     ...row,
     originalFilename: fileRow[0]?.originalFilename ?? null
   };
 }
 async function listResumeAnalysesForUser(userId, careerRoleId) {
-  const whereClause = careerRoleId !== void 0 ? and2(eq2(resumeAnalyses.userId, userId), eq2(resumeAnalyses.careerRoleId, careerRoleId)) : eq2(resumeAnalyses.userId, userId);
+  const whereClause = careerRoleId !== void 0 ? and3(eq3(resumeAnalyses.userId, userId), eq3(resumeAnalyses.careerRoleId, careerRoleId)) : eq3(resumeAnalyses.userId, userId);
   const rows = await db.select({
     id: resumeAnalyses.id,
     resumeId: resumeAnalyses.resumeId,
@@ -10217,7 +11681,7 @@ async function listResumeAnalysesForUser(userId, careerRoleId) {
     modelUsed: resumeAnalyses.modelUsed,
     analysisSummary: resumeAnalyses.analysisSummary,
     createdAt: resumeAnalyses.createdAt
-  }).from(resumeAnalyses).leftJoin(resumes, eq2(resumeAnalyses.resumeId, resumes.id)).where(whereClause).orderBy(desc(resumeAnalyses.createdAt), desc(resumeAnalyses.id)).limit(40);
+  }).from(resumeAnalyses).leftJoin(resumes, eq3(resumeAnalyses.resumeId, resumes.id)).where(whereClause).orderBy(desc(resumeAnalyses.createdAt), desc(resumeAnalyses.id)).limit(40);
   return rows;
 }
 async function getResumeAnalysisByIdForUser(userId, analysisId) {
@@ -10246,7 +11710,7 @@ async function getResumeAnalysisByIdForUser(userId, analysisId) {
     modelUsed: resumeAnalyses.modelUsed,
     analysisSummary: resumeAnalyses.analysisSummary,
     createdAt: resumeAnalyses.createdAt
-  }).from(resumeAnalyses).leftJoin(resumes, eq2(resumeAnalyses.resumeId, resumes.id)).where(and2(eq2(resumeAnalyses.id, analysisId), eq2(resumeAnalyses.userId, userId))).limit(1);
+  }).from(resumeAnalyses).leftJoin(resumes, eq3(resumeAnalyses.resumeId, resumes.id)).where(and3(eq3(resumeAnalyses.id, analysisId), eq3(resumeAnalyses.userId, userId))).limit(1);
   return rows[0] ?? null;
 }
 async function getLatestResumeAnalysisForUserRole(userId, careerRoleId) {
@@ -10275,11 +11739,11 @@ async function getLatestResumeAnalysisForUserRole(userId, careerRoleId) {
     modelUsed: resumeAnalyses.modelUsed,
     analysisSummary: resumeAnalyses.analysisSummary,
     createdAt: resumeAnalyses.createdAt
-  }).from(resumeAnalyses).leftJoin(resumes, eq2(resumeAnalyses.resumeId, resumes.id)).where(and2(eq2(resumeAnalyses.userId, userId), eq2(resumeAnalyses.careerRoleId, careerRoleId))).orderBy(desc(resumeAnalyses.createdAt), desc(resumeAnalyses.id)).limit(1);
+  }).from(resumeAnalyses).leftJoin(resumes, eq3(resumeAnalyses.resumeId, resumes.id)).where(and3(eq3(resumeAnalyses.userId, userId), eq3(resumeAnalyses.careerRoleId, careerRoleId))).orderBy(desc(resumeAnalyses.createdAt), desc(resumeAnalyses.id)).limit(1);
   return rows[0] ?? null;
 }
 async function deleteResumeAnalysisForUser(userId, analysisId) {
-  const deleted = await db.delete(resumeAnalyses).where(and2(eq2(resumeAnalyses.id, analysisId), eq2(resumeAnalyses.userId, userId))).returning({ id: resumeAnalyses.id });
+  const deleted = await db.delete(resumeAnalyses).where(and3(eq3(resumeAnalyses.id, analysisId), eq3(resumeAnalyses.userId, userId))).returning({ id: resumeAnalyses.id });
   return deleted.length > 0;
 }
 
@@ -10626,7 +12090,7 @@ resumeRouter.post("/:resumeId/analyze", async (req, res) => {
         normalized_name: skill.normalized_name,
         category_name: gapItem?.category_name ?? "General",
         skill_type: skill.skill_type === "professional" ? "professional" : "technical",
-        industry_weight: gapItem?.industry_weight ?? 5,
+        industry_weight: gapItem?.industry_weight ?? 0,
         target_score_pct: skill.target_score_pct,
         synonyms,
         assessment_status: gapItem?.assessment_status ?? "not_yet_assessed",
@@ -11088,38 +12552,38 @@ function buildInterviewRoadmapAlignment(params) {
 }
 
 // server/interviewPersistence.ts
-import { and as and3, asc, desc as desc2, eq as eq3, gte, sql as sql2 } from "drizzle-orm";
+import { and as and4, asc as asc2, desc as desc2, eq as eq4, gte, sql as sql2 } from "drizzle-orm";
 async function findInterviewByIdempotencyKey(userId, idempotencyKey) {
-  const rows = await db.select().from(mockInterviews).where(and3(eq3(mockInterviews.userId, userId), eq3(mockInterviews.idempotencyKey, idempotencyKey))).limit(1);
+  const rows = await db.select().from(mockInterviews).where(and4(eq4(mockInterviews.userId, userId), eq4(mockInterviews.idempotencyKey, idempotencyKey))).limit(1);
   return rows[0] ?? null;
 }
 async function listInterviewsForUser(userId) {
-  return db.select().from(mockInterviews).where(eq3(mockInterviews.userId, userId)).orderBy(desc2(mockInterviews.createdAt), desc2(mockInterviews.id)).limit(50);
+  return db.select().from(mockInterviews).where(eq4(mockInterviews.userId, userId)).orderBy(desc2(mockInterviews.createdAt), desc2(mockInterviews.id)).limit(50);
 }
 async function getInProgressInterviewForUser(userId) {
-  const rows = await db.select().from(mockInterviews).where(and3(eq3(mockInterviews.userId, userId), eq3(mockInterviews.status, "in_progress"))).orderBy(desc2(mockInterviews.updatedAt), desc2(mockInterviews.id)).limit(1);
+  const rows = await db.select().from(mockInterviews).where(and4(eq4(mockInterviews.userId, userId), eq4(mockInterviews.status, "in_progress"))).orderBy(desc2(mockInterviews.updatedAt), desc2(mockInterviews.id)).limit(1);
   return rows[0] ?? null;
 }
 async function getLatestCompletedInterviewForUserRole(userId, careerRoleId) {
   const rows = await db.select().from(mockInterviews).where(
-    and3(
-      eq3(mockInterviews.userId, userId),
-      eq3(mockInterviews.careerRoleId, careerRoleId),
-      eq3(mockInterviews.status, "completed")
+    and4(
+      eq4(mockInterviews.userId, userId),
+      eq4(mockInterviews.careerRoleId, careerRoleId),
+      eq4(mockInterviews.status, "completed")
     )
   ).orderBy(desc2(mockInterviews.completedAt), desc2(mockInterviews.id)).limit(1);
   return rows[0] ?? null;
 }
 async function getInterviewWithQuestionsForUser(userId, interviewId) {
-  const rows = await db.select().from(mockInterviews).where(and3(eq3(mockInterviews.id, interviewId), eq3(mockInterviews.userId, userId))).limit(1);
+  const rows = await db.select().from(mockInterviews).where(and4(eq4(mockInterviews.id, interviewId), eq4(mockInterviews.userId, userId))).limit(1);
   const interview = rows[0];
   if (!interview) return null;
   const questions2 = await db.select().from(mockInterviewQuestions).where(
-    and3(
-      eq3(mockInterviewQuestions.interviewId, interviewId),
-      eq3(mockInterviewQuestions.userId, userId)
+    and4(
+      eq4(mockInterviewQuestions.interviewId, interviewId),
+      eq4(mockInterviewQuestions.userId, userId)
     )
-  ).orderBy(asc(mockInterviewQuestions.questionOrder), asc(mockInterviewQuestions.id));
+  ).orderBy(asc2(mockInterviewQuestions.questionOrder), asc2(mockInterviewQuestions.id));
   return { interview, questions: questions2 };
 }
 async function createInterviewSession(params) {
@@ -11170,10 +12634,10 @@ async function saveStudentAnswerPendingEval(params) {
     answerStatus: "pending_evaluation",
     answeredAt: nowIso
   }).where(
-    and3(
-      eq3(mockInterviewQuestions.id, params.questionId),
-      eq3(mockInterviewQuestions.interviewId, params.interviewId),
-      eq3(mockInterviewQuestions.userId, params.userId)
+    and4(
+      eq4(mockInterviewQuestions.id, params.questionId),
+      eq4(mockInterviewQuestions.interviewId, params.interviewId),
+      eq4(mockInterviewQuestions.userId, params.userId)
     )
   ).returning();
   return updated[0] ?? null;
@@ -11188,10 +12652,10 @@ async function finalizeQuestionEvaluationAndOptionalFollowUp(params) {
       feedbackJson: params.feedbackJson,
       evaluatedAt: nowIso
     }).where(
-      and3(
-        eq3(mockInterviewQuestions.id, params.questionId),
-        eq3(mockInterviewQuestions.interviewId, params.interviewId),
-        eq3(mockInterviewQuestions.userId, params.userId)
+      and4(
+        eq4(mockInterviewQuestions.id, params.questionId),
+        eq4(mockInterviewQuestions.interviewId, params.interviewId),
+        eq4(mockInterviewQuestions.userId, params.userId)
       )
     ).returning();
     const evaluatedQuestion = updatedRows[0];
@@ -11200,9 +12664,9 @@ async function finalizeQuestionEvaluationAndOptionalFollowUp(params) {
       await tx.update(mockInterviewQuestions).set({
         questionOrder: sql2`${mockInterviewQuestions.questionOrder} + 1`
       }).where(
-        and3(
-          eq3(mockInterviewQuestions.interviewId, params.interviewId),
-          eq3(mockInterviewQuestions.userId, params.userId),
+        and4(
+          eq4(mockInterviewQuestions.interviewId, params.interviewId),
+          eq4(mockInterviewQuestions.userId, params.userId),
           gte(mockInterviewQuestions.questionOrder, params.parentQuestionOrder + 1)
         )
       );
@@ -11227,9 +12691,9 @@ async function finalizeQuestionEvaluationAndOptionalFollowUp(params) {
         currentQuestionIndex: params.nextCurrentIndex,
         updatedAt: nowIso
       }).where(
-        and3(
-          eq3(mockInterviews.id, params.interviewId),
-          eq3(mockInterviews.userId, params.userId)
+        and4(
+          eq4(mockInterviews.id, params.interviewId),
+          eq4(mockInterviews.userId, params.userId)
         )
       );
     } else {
@@ -11237,9 +12701,9 @@ async function finalizeQuestionEvaluationAndOptionalFollowUp(params) {
         currentQuestionIndex: params.nextCurrentIndex,
         updatedAt: nowIso
       }).where(
-        and3(
-          eq3(mockInterviews.id, params.interviewId),
-          eq3(mockInterviews.userId, params.userId)
+        and4(
+          eq4(mockInterviews.id, params.interviewId),
+          eq4(mockInterviews.userId, params.userId)
         )
       );
     }
@@ -11259,12 +12723,12 @@ async function completeInterviewSession(params) {
     completedAt: nowIso,
     updatedAt: nowIso
   }).where(
-    and3(eq3(mockInterviews.id, params.interviewId), eq3(mockInterviews.userId, params.userId))
+    and4(eq4(mockInterviews.id, params.interviewId), eq4(mockInterviews.userId, params.userId))
   ).returning();
   return rows[0] ?? null;
 }
 async function deleteInterviewForUser(userId, interviewId) {
-  const deleted = await db.delete(mockInterviews).where(and3(eq3(mockInterviews.id, interviewId), eq3(mockInterviews.userId, userId))).returning({ id: mockInterviews.id });
+  const deleted = await db.delete(mockInterviews).where(and4(eq4(mockInterviews.id, interviewId), eq4(mockInterviews.userId, userId))).returning({ id: mockInterviews.id });
   return deleted.length > 0;
 }
 
@@ -11307,7 +12771,7 @@ function buildRoleSkillRefs(userId, roleId) {
       skill_id: skill.id,
       skill_name: skill.name,
       assessment_status: gapItem?.assessment_status ?? "not_yet_assessed",
-      industry_weight: gapItem?.industry_weight ?? 5,
+      industry_weight: gapItem?.industry_weight ?? 0,
       roadmap_activity_id: act?.id ?? null,
       roadmap_stage_order: act?.stage_order ?? null,
       roadmap_progress_status: act ? progressByActId.get(act.id) ?? "not_started" : null,
@@ -11839,6 +13303,37 @@ function createApiApp() {
   const app = express3();
   app.use(express3.json({ limit: "5mb" }));
   app.use(express3.urlencoded({ extended: true, limit: "5mb" }));
+  function getSafeDbUnavailableMessage(error) {
+    const codes = /* @__PURE__ */ new Set();
+    const messages = [];
+    let cursor = error;
+    for (let depth = 0; depth < 5 && cursor && typeof cursor === "object"; depth++) {
+      const rec = cursor;
+      if (typeof rec.code === "string") codes.add(rec.code);
+      if (typeof rec.message === "string") messages.push(rec.message);
+      cursor = rec.cause;
+    }
+    const combined = messages.join(" ").toLowerCase();
+    if (combined.includes("environment variables are missing")) {
+      return "Database connection is not configured. Set DATABASE_URL in Vercel Environment Variables and redeploy.";
+    }
+    if (codes.has("28P01") || combined.includes("password authentication failed")) {
+      return "Database password authentication failed. Update DATABASE_URL with the exact Supabase Transaction Pooler URI (username postgres.<project-ref> and URL-encoded password), then redeploy.";
+    }
+    if (codes.has("28000") || combined.includes("tenant or user not found")) {
+      return "Database user was not found. Use the exact Supabase Transaction Pooler URI (username format postgres.<project-ref>) in DATABASE_URL and redeploy.";
+    }
+    if (codes.has("42P01") || combined.includes("does not exist")) {
+      return "Database tables are missing. Run supabase/schema.sql in your Supabase SQL Editor and try again.";
+    }
+    if (codes.has("ENOTFOUND") || codes.has("ECONNREFUSED") || codes.has("ETIMEDOUT") || codes.has("EHOSTUNREACH")) {
+      return "Cannot reach the database host. Use the Supabase Transaction Pooler URI (port 6543) in DATABASE_URL and redeploy.";
+    }
+    if (combined.includes("self signed") || combined.includes("certificate")) {
+      return "Database TLS handshake failed. Check your DATABASE_URL SSL settings and redeploy.";
+    }
+    return "Service temporarily unavailable. Check Vercel Function Logs for database details and try again.";
+  }
   app.use("/api/v1", async (req, res, next) => {
     if (req.path === "/health") {
       next();
@@ -11849,7 +13344,7 @@ function createApiApp() {
       next();
     } catch (error) {
       console.error("[CareerMate Server] Database hydration failed:", error);
-      res.status(503).json({ detail: "Service temporarily unavailable. Please try again." });
+      res.status(503).json({ detail: getSafeDbUnavailableMessage(error) });
     }
   });
   app.use("/api/v1/admin", adminRouter);
@@ -11862,7 +13357,9 @@ function attachErrorHandler(app) {
   app.use(
     (err, _req, res, _next) => {
       console.error("[CareerMate Server Error]", err);
-      res.status(500).json({ detail: "Internal server error." });
+      const statusCode = typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+      const detail = statusCode < 500 && typeof err.publicMessage === "string" && err.publicMessage.trim() ? err.publicMessage : "Internal server error.";
+      res.status(statusCode).json({ detail });
     }
   );
 }

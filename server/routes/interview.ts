@@ -102,7 +102,7 @@ function buildRoleSkillRefs(userId: number, roleId: number): RoadmapReferenceFor
         skill_id: skill.id,
         skill_name: skill.name,
         assessment_status: (gapItem?.assessment_status ?? 'not_yet_assessed') as AssessmentStatus,
-        industry_weight: gapItem?.industry_weight ?? 5,
+        industry_weight: gapItem?.industry_weight ?? 0,
         roadmap_activity_id: act?.id ?? null,
         roadmap_stage_order: act?.stage_order ?? null,
         roadmap_progress_status: act ? (progressByActId.get(act.id) ?? 'not_started') : null,

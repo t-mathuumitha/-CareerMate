@@ -187,7 +187,7 @@ export function DashboardPage() {
                     </span>
                     <div className="sm:col-span-5">
                       <ProgressBar
-                        value={cat.student_score_pct ?? 0}
+                        value={cat.student_score_pct}
                         tone={cat.student_score_pct === null ? 'blue' : 'purple'}
                         ariaLabel={cat.category_name}
                       />
@@ -262,6 +262,15 @@ export function DashboardPage() {
                 ) : (
                   <p className="rounded-xl bg-surface-muted p-3 text-xs text-content-muted">
                     No weak gaps detected yet — take the QA assessment to analyze skill gaps.
+                  </p>
+                )}
+                {(data.unassessed_priorities?.length ?? 0) > 0 && (
+                  <p className="pt-1 text-[11px] text-content-muted">
+                    {data.unassessed_priorities!.length} priority skill{data.unassessed_priorities!.length > 1 ? 's' : ''} pending assessment evidence —{' '}
+                    <Link to="/skill-gap" className="font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]">
+                      view separately
+                    </Link>
+                    .
                   </p>
                 )}
               </div>
@@ -382,6 +391,11 @@ export function DashboardPage() {
                         <p className="text-xs font-bold text-content-primary">{res.title}</p>
                         <p className="text-[11px] text-content-muted">
                           {new Date(res.date).toLocaleDateString()}
+                          {res.attempt_scope === 'category'
+                            ? ' · Category Practice'
+                            : res.attempt_scope === 'full'
+                              ? ' · Full Assessment'
+                              : ''}
                         </p>
                       </div>
                       <span className="text-sm font-extrabold text-[#6542C8] dark:text-[#B49BFF]">

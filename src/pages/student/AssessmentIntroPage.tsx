@@ -8,10 +8,10 @@ import { apiFetch } from '../../services/apiClient'
 import type { AssessmentOverviewDTO, AttemptSessionDTO } from '../../types/api'
 
 const INSTRUCTIONS = [
-  'Answer every question. You can move back and forward before submitting.',
+  'You can move back and forward or skip questions before submitting (answer at least one to submit).',
   'Choose one answer for objective questions and read each scenario carefully.',
   'Work on your own — results reflect your demonstrated knowledge today.',
-  "Skills without assessment evidence are shown as 'Not Yet Assessed', never as zero.",
+  "Unanswered questions and skills without evidence stay 'Not Yet Assessed' and are excluded from scoring denominators (never zero).",
   'Submit when you are ready. Results appear straight after submission.',
 ]
 
@@ -31,6 +31,10 @@ export function AssessmentIntroPage() {
 
   const handleStart = async (categoryId?: number) => {
     if (!overview) return
+    if (!categoryId && overview.in_progress_attempt_id) {
+      navigate(`/assessment/attempt/${overview.in_progress_attempt_id}`)
+      return
+    }
     setStarting(true)
     try {
       const attempt = await apiFetch<AttemptSessionDTO>('/assessments/attempts', {
@@ -96,6 +100,9 @@ export function AssessmentIntroPage() {
 
             <div className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card lg:col-span-6">
               <h2 className="text-base font-bold text-content-primary">Competency Categories</h2>
+              <p className="mt-1 text-xs text-content-muted">
+                Category practice updates only skills in that category and preserves previous assessment evidence for all other categories.
+              </p>
               <div className="mt-4 space-y-2.5">
                 {overview.categories.map((cat) => (
                   <div

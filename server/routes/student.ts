@@ -8,6 +8,7 @@ import {
   deleteStudyNoteRow,
   persistActivityProgress,
   persistAssessmentAttempt,
+  persistAssessmentSubmissionAndRoadmap,
   persistQuizState,
   persistResourceState,
   persistRoadmapForUserRole,
@@ -379,8 +380,8 @@ publicAndStudentRouter.get('/student/dashboard', requireAuth, (req: AuthRequest,
     : store.serializeEmptyRoadmap(user.id, roleId);
 
   const userResults = [...store.results]
-    .filter((r) => r.user_id === user.id)
-    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at));
+    .filter((r) => r.user_id === user.id && r.career_role_id === roleId)
+    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
 
   const completedActivities = serializedRoadmap.activities.filter(
     (a) => a.progress_status === 'completed',
@@ -455,6 +456,7 @@ publicAndStudentRouter.get('/student/dashboard', requireAuth, (req: AuthRequest,
       .sort((a, b) => (b.student_score_pct ?? 0) - (a.student_score_pct ?? 0))
       .slice(0, 4),
     skills_needing_improvement: gap.priority_gaps.slice(0, 4),
+    unassessed_priorities: gap.unassessed_priorities.slice(0, 4),
     recommended_next_focus: recommendedNextFocus,
     roadmap_preview: serializedRoadmap.activities.slice(0, 3),
     recent_activities: recentActivities.slice(0, 5),
@@ -464,6 +466,9 @@ publicAndStudentRouter.get('/student/dashboard', requireAuth, (req: AuthRequest,
       date: r.evaluated_at,
       overall_score_pct: r.overall_score_pct,
       industry_skill_match_pct: r.industry_skill_match_pct,
+      attempt_scope: store.attempts.find((a) => a.id === r.attempt_id)?.category_id
+        ? 'category'
+        : 'full',
     })),
     is_sample_user: user.is_sample_data,
   });
@@ -650,7 +655,7 @@ publicAndStudentRouter.get('/assessments/overview', requireAuth, (req: AuthReque
     sample_content_notice:
       'Starter QA questions include objective and scenario-based prompts aligned with the 7 seeded competency areas.',
     competency_disclaimer:
-      'Scores reflect demonstrated performance in this assessment only. Unassessed skills remain Not Yet Assessed.',
+      'Scores reflect demonstrated performance in your completed assessments only. Unanswered questions and unassessed skills remain Not Yet Assessed.',
   });
 });
 
@@ -658,7 +663,30 @@ publicAndStudentRouter.post('/assessments/attempts', requireAuth, async (req: Au
   try {
     const profile = store.getProfile(req.user!.id);
     const roleId = Number(req.body?.career_role_id) || profile?.selected_career_role_id || store.getActiveQaRole().id;
-    const categoryId = req.body?.category_id ? Number(req.body.category_id) : null;
+    const role = store.careerRoles.find((r) => r.id === roleId);
+    if (!role || !role.is_active) {
+      res.status(404).json({ detail: 'Active career role not found.' });
+      return;
+    }
+
+    const rawCategoryId = req.body?.category_id;
+    const categoryId = rawCategoryId !== undefined && rawCategoryId !== null && rawCategoryId !== ''
+      ? Number(rawCategoryId)
+      : null;
+
+    if (categoryId !== null) {
+      if (!Number.isInteger(categoryId) || categoryId <= 0) {
+        res.status(422).json({ detail: 'Invalid category_id.' });
+        return;
+      }
+      const category = store.categories.find(
+        (c) => c.id === categoryId && c.career_role_id === roleId,
+      );
+      if (!category) {
+        res.status(404).json({ detail: 'Competency category not found for the selected role.' });
+        return;
+      }
+    }
 
     const qs = store.questions
       .filter(
@@ -688,7 +716,13 @@ publicAndStudentRouter.post('/assessments/attempts', requireAuth, async (req: Au
       question_ids: qs.map((q) => q.id),
     };
     store.attempts.push(attempt);
-    await persistAssessmentAttempt(attempt.id);
+    try {
+      await persistAssessmentAttempt(attempt.id);
+    } catch (err) {
+      const idx = store.attempts.findIndex((a) => a.id === attempt.id);
+      if (idx !== -1) store.attempts.splice(idx, 1);
+      throw err;
+    }
     res.status(201).json(serializeAttemptSession(attempt));
   } catch (err) {
     next(err);
@@ -716,10 +750,38 @@ publicAndStudentRouter.put('/assessments/attempts/:attemptId/answers', requireAu
       return;
     }
     const qId = Number(req.body?.question_id);
-    const optId = req.body?.selected_option_id ? Number(req.body.selected_option_id) : null;
-    const timeSpent = typeof req.body?.time_spent_seconds === 'number' ? req.body.time_spent_seconds : null;
+    if (!Number.isInteger(qId) || !attempt.question_ids.includes(qId)) {
+      res.status(422).json({ detail: 'Question does not belong to this assessment attempt.' });
+      return;
+    }
+
+    const rawOptId = req.body?.selected_option_id;
+    const optId =
+      rawOptId !== undefined && rawOptId !== null && rawOptId !== ''
+        ? Number(rawOptId)
+        : null;
+    if (optId !== null) {
+      if (!Number.isInteger(optId)) {
+        res.status(422).json({ detail: 'Invalid selected_option_id.' });
+        return;
+      }
+      const validOpt = store.options.find((o) => o.id === optId && o.question_id === qId);
+      if (!validOpt) {
+        res.status(422).json({ detail: 'Selected option does not belong to this question.' });
+        return;
+      }
+    }
+
+    const timeSpent =
+      typeof req.body?.time_spent_seconds === 'number' && Number.isFinite(req.body.time_spent_seconds)
+        ? Math.max(0, Math.round(req.body.time_spent_seconds))
+        : null;
 
     const existing = store.answers.find((a) => a.attempt_id === attempt.id && a.question_id === qId);
+    const prevAnswer = existing ? { ...existing } : null;
+    const prevAnsweredCount = attempt.answered_count;
+    let pushedNew = false;
+
     if (existing) {
       existing.selected_option_id = optId;
       existing.time_spent_seconds = timeSpent;
@@ -730,16 +792,44 @@ publicAndStudentRouter.put('/assessments/attempts/:attemptId/answers', requireAu
         selected_option_id: optId,
         time_spent_seconds: timeSpent,
       });
+      pushedNew = true;
     }
     attempt.answered_count = store.answers.filter(
       (a) => a.attempt_id === attempt.id && a.selected_option_id !== null,
     ).length;
-    await persistAssessmentAttempt(attempt.id);
+
+    try {
+      await persistAssessmentAttempt(attempt.id);
+    } catch (err) {
+      if (pushedNew) {
+        const idx = store.answers.findIndex((a) => a.attempt_id === attempt.id && a.question_id === qId);
+        if (idx !== -1) store.answers.splice(idx, 1);
+      } else if (existing && prevAnswer) {
+        Object.assign(existing, prevAnswer);
+      }
+      attempt.answered_count = prevAnsweredCount;
+      throw err;
+    }
     res.json({ ok: true, answered_count: attempt.answered_count });
   } catch (err) {
     next(err);
   }
 });
+
+function formatResultWithScope(r: (typeof store.results)[number]) {
+  const attempt = store.attempts.find((a) => a.id === r.attempt_id);
+  const cat = attempt?.category_id
+    ? store.categories.find((c) => c.id === attempt.category_id)
+    : null;
+  return {
+    ...r,
+    career_role_title:
+      store.careerRoles.find((cr) => cr.id === r.career_role_id)?.title ?? 'QA Engineer',
+    attempt_scope: attempt?.category_id ? 'category' : 'full',
+    category_id: attempt?.category_id ?? null,
+    category_name: cat?.name ?? null,
+  };
+}
 
 publicAndStudentRouter.post('/assessments/attempts/:attemptId/submit', requireAuth, async (req: AuthRequest, res, next) => {
   try {
@@ -752,22 +842,117 @@ publicAndStudentRouter.post('/assessments/attempts/:attemptId/submit', requireAu
     }
     const existingResult = store.results.find((r) => r.attempt_id === attempt.id);
     if (existingResult) {
-      res.json({
-        ...existingResult,
-        career_role_title:
-          store.careerRoles.find((r) => r.id === existingResult.career_role_id)?.title ?? 'QA Engineer',
+      res.json(formatResultWithScope(existingResult));
+      return;
+    }
+    if (attempt.status !== 'in_progress') {
+      res.status(409).json({
+        detail: `Cannot submit an assessment attempt that has been ${attempt.status}. Please start a new attempt.`,
       });
       return;
     }
-    const result = store.gradeAndFinalizeAttempt(attempt);
-    store.generateOrRefreshRoadmap(req.user!.id, attempt.career_role_id);
-    await persistAssessmentAttempt(attempt.id);
-    await persistRoadmapForUserRole(req.user!.id, attempt.career_role_id);
-    res.json({
-      ...result,
-      career_role_title:
-        store.careerRoles.find((r) => r.id === result.career_role_id)?.title ?? 'QA Engineer',
-    });
+
+    const answeredForAttempt = store.answers.filter(
+      (a) =>
+        a.attempt_id === attempt.id &&
+        a.selected_option_id !== null &&
+        attempt.question_ids.includes(a.question_id),
+    ).length;
+    if (answeredForAttempt === 0) {
+      res.status(400).json({
+        detail: 'Please answer at least one question before submitting your assessment.',
+      });
+      return;
+    }
+
+    // Snapshot mutable in-memory state so a failed atomic DB write leaves store untouched
+    const prevAttemptSnapshot = { ...attempt };
+    const profile = store.getProfile(req.user!.id);
+    const prevProfileSnapshot = profile ? { ...profile } : null;
+    const prevResultsLength = store.results.length;
+    const prevRoadmapIds = new Set(
+      store.roadmaps
+        .filter((rm) => rm.user_id === req.user!.id && rm.career_role_id === attempt.career_role_id)
+        .map((rm) => rm.id),
+    );
+    const prevRoadmapSnapshots = store.roadmaps
+      .filter((rm) => prevRoadmapIds.has(rm.id))
+      .map((rm) => ({ ...rm }));
+    const prevActivitySnapshots = store.roadmapActivities
+      .filter((a) => prevRoadmapIds.has(a.roadmap_id))
+      .map((a) => ({
+        ...a,
+        learning_activities: [...a.learning_activities],
+        practical_tasks: a.practical_tasks.map((t) => ({ ...t })),
+      }));
+    const prevActivityIds = new Set(prevActivitySnapshots.map((a) => a.id));
+    const prevProgressSnapshots = store.activityProgress
+      .filter((p) => p.user_id === req.user!.id && prevActivityIds.has(p.activity_id))
+      .map((p) => ({
+        ...p,
+        completed_task_ids: [...p.completed_task_ids],
+      }));
+
+    let result: (typeof store.results)[number];
+    try {
+      result = store.gradeAndFinalizeAttempt(attempt);
+      store.generateOrRefreshRoadmap(req.user!.id, attempt.career_role_id);
+
+      const currentActivityIds = new Set(store.roadmapActivities.map((a) => a.id));
+      const removedUntouchedActivityIds = Array.from(prevActivityIds).filter(
+        (id) => !currentActivityIds.has(id),
+      );
+
+      await persistAssessmentSubmissionAndRoadmap(
+        attempt.id,
+        req.user!.id,
+        attempt.career_role_id,
+        removedUntouchedActivityIds,
+      );
+    } catch (err) {
+      // Full rollback of in-memory state on grading or DB failure
+      Object.assign(attempt, prevAttemptSnapshot);
+      if (profile && prevProfileSnapshot) {
+        Object.assign(profile, prevProfileSnapshot);
+      }
+      store.results.splice(prevResultsLength);
+
+      // Restore roadmaps for this (user, role)
+      store.roadmaps = store.roadmaps.filter(
+        (rm) => !(rm.user_id === req.user!.id && rm.career_role_id === attempt.career_role_id),
+      );
+      store.roadmaps.push(...prevRoadmapSnapshots);
+
+      // Restore roadmapActivities for this user's role roadmaps
+      const currentRoleRmIds = new Set(
+        store.roadmaps
+          .filter((rm) => rm.user_id === req.user!.id && rm.career_role_id === attempt.career_role_id)
+          .map((rm) => rm.id),
+      );
+      store.roadmapActivities = store.roadmapActivities.filter(
+        (a) => !prevRoadmapIds.has(a.roadmap_id) && !currentRoleRmIds.has(a.roadmap_id),
+      );
+      store.roadmapActivities.push(...prevActivitySnapshots);
+
+      // Restore student progress rows for affected activities
+      store.activityProgress = store.activityProgress.filter(
+        (p) => !(p.user_id === req.user!.id && prevActivityIds.has(p.activity_id)),
+      );
+      const restoreRmIds = new Set(prevActivitySnapshots.map((a) => a.id));
+      store.activityProgress = store.activityProgress.filter(
+        (p) =>
+          !(
+            p.user_id === req.user!.id &&
+            !restoreRmIds.has(p.activity_id) &&
+            !store.roadmapActivities.some((a) => a.id === p.activity_id)
+          ),
+      );
+      store.activityProgress.push(...prevProgressSnapshots);
+
+      throw err;
+    }
+
+    res.json(formatResultWithScope(result));
   } catch (err) {
     next(err);
   }
@@ -780,7 +965,12 @@ publicAndStudentRouter.post('/assessments/attempts/:attemptId/abandon', requireA
     );
     if (attempt && attempt.status === 'in_progress') {
       attempt.status = 'abandoned';
-      await persistAssessmentAttempt(attempt.id);
+      try {
+        await persistAssessmentAttempt(attempt.id);
+      } catch (err) {
+        attempt.status = 'in_progress';
+        throw err;
+      }
     }
     res.json({ ok: true });
   } catch (err) {
@@ -791,12 +981,8 @@ publicAndStudentRouter.post('/assessments/attempts/:attemptId/abandon', requireA
 publicAndStudentRouter.get('/assessments/history', requireAuth, (req: AuthRequest, res) => {
   const history = [...store.results]
     .filter((r) => r.user_id === req.user!.id)
-    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at))
-    .map((r) => ({
-      ...r,
-      career_role_title:
-        store.careerRoles.find((cr) => cr.id === r.career_role_id)?.title ?? 'QA Engineer',
-    }));
+    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id)
+    .map(formatResultWithScope);
   res.json(history);
 });
 
@@ -809,11 +995,7 @@ publicAndStudentRouter.get('/assessments/results/:attemptId', requireAuth, (req:
     res.status(404).json({ detail: 'Assessment result not found.' });
     return;
   }
-  res.json({
-    ...result,
-    career_role_title:
-      store.careerRoles.find((cr) => cr.id === result.career_role_id)?.title ?? 'QA Engineer',
-  });
+  res.json(formatResultWithScope(result));
 });
 
 // ===== Skill Gap =====
@@ -861,6 +1043,15 @@ publicAndStudentRouter.post('/roadmap/generate', requireAuth, async (req: AuthRe
   try {
     const profile = store.getProfile(req.user!.id);
     const roleId = profile?.selected_career_role_id ?? store.getActiveQaRole().id;
+    const prevRoadmapIds = new Set(
+      store.roadmaps
+        .filter((rm) => rm.user_id === req.user!.id && rm.career_role_id === roleId)
+        .map((rm) => rm.id),
+    );
+    const prevActivityIds = store.roadmapActivities
+      .filter((a) => prevRoadmapIds.has(a.roadmap_id))
+      .map((a) => a.id);
+
     const roadmap = store.generateOrRefreshRoadmap(req.user!.id, roleId);
     if (!roadmap) {
       res.status(400).json({
@@ -868,7 +1059,9 @@ publicAndStudentRouter.post('/roadmap/generate', requireAuth, async (req: AuthRe
       });
       return;
     }
-    await persistRoadmapForUserRole(req.user!.id, roleId);
+    const currentActivityIds = new Set(store.roadmapActivities.map((a) => a.id));
+    const removedUntouchedActivityIds = prevActivityIds.filter((id) => !currentActivityIds.has(id));
+    await persistRoadmapForUserRole(req.user!.id, roleId, removedUntouchedActivityIds);
     res.json(store.serializeRoadmap(roadmap, req.user!.id));
   } catch (err) {
     next(err);
@@ -1282,10 +1475,9 @@ function buildReportsSummary(userId: number) {
   const gap = store.buildSkillGapSummary(userId, roleId);
   const userResults = [...store.results]
     .filter((r) => r.user_id === userId && r.career_role_id === roleId)
-    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at));
+    .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
 
   const latest = userResults[0] ?? null;
-  const previous = userResults[1] ?? null;
 
   const roadmap = store.roadmaps.find(
     (rm) => rm.user_id === userId && rm.career_role_id === roleId && rm.is_active,
@@ -1302,14 +1494,26 @@ function buildReportsSummary(userId: number) {
     }))
     .filter((item): item is { act: typeof acts[number]; prog: NonNullable<typeof item.prog> } => Boolean(item.prog));
 
+  // Compare each category's latest assessed snapshot against its own previous assessed snapshot (ignores unassessed attempts)
   const skillDevComparison = gap.category_comparisons.map((cat) => {
-    const prevCat = previous?.category_breakdown.find((c) => c.category_id === cat.category_id);
+    const catScores: number[] = [];
+    for (const r of userResults) {
+      const entry = r.category_breakdown.find(
+        (c) => c.category_id === cat.category_id && c.score_pct !== null,
+      );
+      if (entry && entry.score_pct !== null) {
+        catScores.push(entry.score_pct);
+      }
+      if (catScores.length >= 2) break;
+    }
+    const latestCatScore = catScores[0] ?? cat.student_score_pct;
+    const prevCatScore = catScores[1] ?? null;
     return {
       category_id: cat.category_id,
       category_name: cat.category_name,
-      previous_score_pct: prevCat?.score_pct ?? null,
-      latest_score_pct: cat.student_score_pct,
-      first_assessed: previous === null && cat.student_score_pct !== null,
+      previous_score_pct: prevCatScore,
+      latest_score_pct: latestCatScore,
+      first_assessed: latestCatScore !== null && prevCatScore === null,
     };
   });
 
@@ -1348,9 +1552,12 @@ function buildReportsSummary(userId: number) {
     );
   }
   if (gap.priority_gaps.length > 0) {
-    highlights.push(
-      `Top growth priority: ${gap.priority_gaps[0].skill_name} (weighted ${gap.priority_gaps[0].industry_weight}%).`,
-    );
+    const topGap = gap.priority_gaps[0];
+    const weightNote =
+      topGap.industry_weight !== null
+        ? `weighted ${topGap.industry_weight}%`
+        : 'pending approved weight';
+    highlights.push(`Top growth priority: ${topGap.skill_name} (${weightNote}).`);
   }
   if (completedActs.length > 0) {
     highlights.push(`Completed ${completedActs.length} of ${acts.length} personalised roadmap activities.`);
@@ -1375,16 +1582,26 @@ function buildReportsSummary(userId: number) {
     industry_skill_match_pct: gap.industry_skill_match_pct,
     career_readiness_score: gap.career_readiness_score,
     skill_development_comparison: skillDevComparison,
-    assessment_history: userResults.map((r) => ({
-      attempt_id: r.attempt_id,
-      title: `${gap.career_role_title} Assessment`,
-      evaluated_at: r.evaluated_at,
-      overall_score_pct: r.overall_score_pct,
-      industry_skill_match_pct: r.industry_skill_match_pct,
-      career_readiness_score: r.career_readiness_score,
-      total_questions: r.total_questions,
-      correct_count: r.correct_count,
-    })),
+    assessment_history: userResults.map((r) => {
+      const attempt = store.attempts.find((a) => a.id === r.attempt_id);
+      const cat = attempt?.category_id
+        ? store.categories.find((c) => c.id === attempt.category_id)
+        : null;
+      return {
+        attempt_id: r.attempt_id,
+        title: cat
+          ? `${gap.career_role_title} · ${cat.name} Assessment`
+          : `${gap.career_role_title} Assessment`,
+        attempt_scope: attempt?.category_id ? 'category' : 'full',
+        evaluated_at: r.evaluated_at,
+        overall_score_pct: r.overall_score_pct,
+        industry_skill_match_pct: r.industry_skill_match_pct,
+        career_readiness_score: r.career_readiness_score,
+        total_questions: r.total_questions,
+        answered_count: r.answered_count,
+        correct_count: r.correct_count,
+      };
+    }),
     completed_learning_activities: completedActs.map((c) => ({
       title: c.act.title,
       xp_reward: c.act.xp_reward,
@@ -1431,8 +1648,8 @@ publicAndStudentRouter.get('/reports/export/pdf', requireAuth, (req: AuthRequest
     `CareerMate Career Readiness Report`,
     `Student: ${summary.student_name}`,
     `Role: ${summary.career_role_title}`,
-    `Industry Skill Match: ${summary.industry_skill_match_pct ?? 'N/A'}%`,
-    `Career Readiness Score: ${summary.career_readiness_score ?? 'N/A'} / 100`,
+    `Industry Skill Match: ${summary.industry_skill_match_pct !== null ? `${summary.industry_skill_match_pct}%` : 'Not Yet Assessed'}`,
+    `Career Readiness Score: ${summary.career_readiness_score !== null ? `${summary.career_readiness_score} / 100` : 'Not Yet Assessed'}`,
     `Roadmap Progress: ${summary.overall_progress_pct}% (${summary.completed_activities_count}/${summary.total_activities_count})`,
     `XP: ${summary.xp_total} (Level ${summary.current_level})`,
   ];

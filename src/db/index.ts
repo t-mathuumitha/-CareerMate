@@ -7,8 +7,13 @@ declare global {
 }
 
 const getConnectionString = (): string | undefined => {
-  const value = process.env['DATABASE_URL']?.trim();
-  return value || undefined;
+  const raw = process.env['DATABASE_URL']?.trim();
+  if (!raw) return undefined;
+  const unquoted =
+    (raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))
+      ? raw.slice(1, -1).trim()
+      : raw;
+  return unquoted || undefined;
 };
 
 export const isDatabaseConfigured = (): boolean =>

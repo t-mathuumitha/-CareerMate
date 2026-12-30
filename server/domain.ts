@@ -21,10 +21,11 @@ export const CAREER_READINESS_METHODOLOGY_DOC =
   'Career Readiness Score (/100) is computed separately from Industry Skill Match (%): ' +
   '60% assessed industry-weighted skill proficiency + ' +
   '25% competency category assessment coverage + ' +
-  '15% scenario application & completed roadmap progress (70/30 split). ' +
-  "Unassessed skills remain 'Not Yet Assessed' (NULL) and are never treated as zero.";
+  '15% scenario application & completed roadmap progress (70/30 split; when scenario questions are unassessed, the scenario sub-component is excluded and remaining weights re-normalized). ' +
+  "Fixed proficiency tiers: 80–100% Strong, 65–79% Good, 0–64% Needs Improvement. A separate meets_target indicator compares each score against the skill's industry target. " +
+  "Unassessed skills and unanswered questions remain 'Not Yet Assessed' (NULL) and are never treated as zero.";
 
-export const SCORING_METHODOLOGY_VERSION = 'v1.0-weighted-2026';
+export const SCORING_METHODOLOGY_VERSION = 'v1.1-evidence-aggregated-2026';
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -43,31 +44,150 @@ export function classifySkillStatus(scorePct: number | null): AssessmentStatus {
   if (scorePct === null || Number.isNaN(scorePct)) return 'not_yet_assessed';
   if (scorePct >= 80.0) return 'strong';
   if (scorePct >= 65.0) return 'good';
-  if (scorePct >= 40.0) return 'needs_improvement';
-  return 'missing_skill';
+  return 'needs_improvement';
+}
+
+export function computeMeetsTarget(
+  scorePct: number | null,
+  targetScorePct: number,
+): boolean | null {
+  if (scorePct === null || Number.isNaN(scorePct)) return null;
+  return scorePct >= targetScorePct;
+}
+
+export function computeNextStreakDays(
+  lastActivityDate: string | null,
+  currentStreak: number,
+  todayIsoDate: string,
+): number {
+  if (lastActivityDate === todayIsoDate) {
+    return currentStreak;
+  }
+  if (!lastActivityDate) {
+    return 1;
+  }
+  const todayMs = Date.parse(`${todayIsoDate}T00:00:00.000Z`);
+  const lastMs = Date.parse(`${lastActivityDate}T00:00:00.000Z`);
+  if (Number.isNaN(todayMs) || Number.isNaN(lastMs)) {
+    return 1;
+  }
+  const diffDays = Math.round((todayMs - lastMs) / 86_400_000);
+  if (diffDays === 1) {
+    return Math.max(1, currentStreak) + 1;
+  }
+  return 1;
 }
 
 export function computeIndustrySkillMatch(
-  assessedPairs: Array<[number, number]>,
+  assessedPairs: Array<[number | null, number]>,
 ): number | null {
   if (assessedPairs.length === 0) return null;
-  const positive = assessedPairs.filter(([w]) => w > 0);
-  let pct: number;
-  if (positive.length > 0) {
-    const totalW = positive.reduce((sum, [w]) => sum + w, 0);
-    const weightedSum = positive.reduce((sum, [w, s]) => sum + w * s, 0);
-    pct = (weightedSum / totalW) * 100.0;
-  } else {
-    pct = (assessedPairs.reduce((sum, [, s]) => sum + s, 0) / assessedPairs.length) * 100.0;
+  const positive = assessedPairs.filter(
+    (pair): pair is [number, number] => pair[0] !== null && pair[0] > 0,
+  );
+  if (positive.length === 0) return null;
+  const totalW = positive.reduce((sum, [w]) => sum + w, 0);
+  const weightedSum = positive.reduce((sum, [w, s]) => sum + w * s, 0);
+  return round2((weightedSum / totalW) * 100.0);
+}
+
+export interface AggregatableSkillResultItem {
+  skill_id: number;
+  questions_total: number;
+  questions_correct: number;
+  score_pct: number | null;
+}
+
+export interface AggregatableAssessmentResult {
+  id: number;
+  attempt_id: number;
+  evaluated_at: string;
+  attempt_scope?: 'full' | 'category';
+  objective_score_pct: number | null;
+  scenario_score_pct: number | null;
+  skill_results: AggregatableSkillResultItem[];
+}
+
+export interface AggregatedSkillEvidenceEntry {
+  skill_id: number;
+  score_pct: number;
+  questions_total: number;
+  questions_correct: number;
+  source_attempt_id: number;
+  assessed_at: string;
+  attempt_scope: 'full' | 'category';
+}
+
+export interface AggregatedSkillEvidenceResult {
+  bySkillId: Map<number, AggregatedSkillEvidenceEntry>;
+  evidenceAttemptIds: number[];
+  latestObjectiveScorePct: number | null;
+  latestScenarioScorePct: number | null;
+  latestScenarioAttemptId: number | null;
+}
+
+export function aggregateSkillEvidence(
+  results: AggregatableAssessmentResult[],
+): AggregatedSkillEvidenceResult {
+  const sortedNewestFirst = [...results].sort(
+    (a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id,
+  );
+
+  const bySkillId = new Map<number, AggregatedSkillEvidenceEntry>();
+  const evidenceAttemptIdSet = new Set<number>();
+  let latestObjectiveScorePct: number | null = null;
+  let latestScenarioScorePct: number | null = null;
+  let latestScenarioAttemptId: number | null = null;
+
+  for (const res of sortedNewestFirst) {
+    if (
+      latestObjectiveScorePct === null &&
+      res.objective_score_pct !== null &&
+      !Number.isNaN(res.objective_score_pct)
+    ) {
+      latestObjectiveScorePct = round2(res.objective_score_pct);
+    }
+    if (
+      latestScenarioScorePct === null &&
+      res.scenario_score_pct !== null &&
+      !Number.isNaN(res.scenario_score_pct)
+    ) {
+      latestScenarioScorePct = round2(res.scenario_score_pct);
+      latestScenarioAttemptId = res.attempt_id;
+    }
+
+    for (const sr of res.skill_results) {
+      if (bySkillId.has(sr.skill_id)) continue;
+      if (sr.score_pct === null || Number.isNaN(sr.score_pct)) continue;
+      if (sr.questions_total <= 0) continue;
+
+      bySkillId.set(sr.skill_id, {
+        skill_id: sr.skill_id,
+        score_pct: round2(sr.score_pct),
+        questions_total: sr.questions_total,
+        questions_correct: sr.questions_correct,
+        source_attempt_id: res.attempt_id,
+        assessed_at: res.evaluated_at,
+        attempt_scope: res.attempt_scope ?? 'full',
+      });
+      evidenceAttemptIdSet.add(res.attempt_id);
+    }
   }
-  return round2(pct);
+
+  return {
+    bySkillId,
+    evidenceAttemptIds: Array.from(evidenceAttemptIdSet),
+    latestObjectiveScorePct,
+    latestScenarioScorePct,
+    latestScenarioAttemptId,
+  };
 }
 
 export function computeCareerReadinessScore(params: {
   industrySkillMatchPct: number | null;
   assessedCategories: number;
   totalCategories: number;
-  scenarioScorePct: number;
+  scenarioScorePct: number | null;
   roadmapCompletionPct: number;
 }): { score: number | null; breakdown: Record<string, number | string> } {
   const {
@@ -78,8 +198,10 @@ export function computeCareerReadinessScore(params: {
     roadmapCompletionPct,
   } = params;
 
-  const formula =
-    '0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.15 * (0.70 * Scenario + 0.30 * Roadmap)';
+  const hasScenario = scenarioScorePct !== null && !Number.isNaN(scenarioScorePct);
+  const formula = hasScenario
+    ? '0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.15 * (0.70 * Scenario + 0.30 * Roadmap)'
+    : '(0.60 * IndustryMatch + 0.25 * CategoryCoverage + 0.045 * Roadmap) / 0.895 (scenario excluded: not yet assessed)';
 
   if (industrySkillMatchPct === null) {
     return {
@@ -90,17 +212,34 @@ export function computeCareerReadinessScore(params: {
         scenario_roadmap_component: 0,
         assessed_categories: 0,
         total_categories: totalCategories,
+        scenario_score_pct: hasScenario ? round2(scenarioScorePct) : 'not_yet_assessed',
+        scenario_component_status: hasScenario ? 'assessed' : 'excluded_no_evidence',
+        roadmap_completion_pct: round2(roadmapCompletionPct),
         formula,
       },
     };
   }
 
   const coveragePct = totalCategories > 0 ? (assessedCategories / totalCategories) * 100.0 : 0.0;
-  const profComp = 0.6 * industrySkillMatchPct;
-  const covComp = 0.25 * coveragePct;
-  const appliedPct = 0.7 * scenarioScorePct + 0.3 * roadmapCompletionPct;
-  const appComp = 0.15 * appliedPct;
-  const totalScore = Math.min(100.0, Math.max(0.0, profComp + covComp + appComp));
+  let profComp: number;
+  let covComp: number;
+  let appComp: number;
+  let totalScore: number;
+
+  if (hasScenario) {
+    profComp = 0.6 * industrySkillMatchPct;
+    covComp = 0.25 * coveragePct;
+    const appliedPct = 0.7 * scenarioScorePct + 0.3 * roadmapCompletionPct;
+    appComp = 0.15 * appliedPct;
+    totalScore = Math.min(100.0, Math.max(0.0, profComp + covComp + appComp));
+  } else {
+    // Re-normalize without fabricating a scenario score or penalizing unassessed scenarios as zero
+    const activeWeightSum = 0.6 + 0.25 + 0.15 * 0.3; // 0.895
+    profComp = (0.6 / activeWeightSum) * industrySkillMatchPct;
+    covComp = (0.25 / activeWeightSum) * coveragePct;
+    appComp = ((0.15 * 0.3) / activeWeightSum) * roadmapCompletionPct;
+    totalScore = Math.min(100.0, Math.max(0.0, profComp + covComp + appComp));
+  }
 
   return {
     score: round2(totalScore),
@@ -111,7 +250,8 @@ export function computeCareerReadinessScore(params: {
       assessed_categories: assessedCategories,
       total_categories: totalCategories,
       coverage_pct: round2(coveragePct),
-      scenario_score_pct: round2(scenarioScorePct),
+      scenario_score_pct: hasScenario ? round2(scenarioScorePct) : 'not_yet_assessed',
+      scenario_component_status: hasScenario ? 'assessed' : 'excluded_no_evidence',
       roadmap_completion_pct: round2(roadmapCompletionPct),
       formula,
     },
@@ -395,16 +535,20 @@ export function buildExplanationForSkill(params: {
     return `${skillName} has not yet been assessed in your completed attempts. It is excluded from your match denominator rather than scored as zero.`;
   }
   const gap = round2(industryTargetPct - studentScorePct);
+  const targetNote =
+    gap > 0
+      ? `${gap}% below the ${round2(industryTargetPct)}% industry target`
+      : `meets the ${round2(industryTargetPct)}% industry target`;
   if (status === 'strong') {
-    return `Strong demonstrated proficiency (${round2(studentScorePct)}%) meeting or exceeding the ${round2(industryTargetPct)}% industry target for ${skillName}.`;
+    return `Strong demonstrated proficiency (${round2(studentScorePct)}%) in ${skillName} — ${targetNote}.`;
   }
   if (status === 'good') {
-    return `Solid foundation (${round2(studentScorePct)}%) in ${skillName}. ${gap > 0 ? `Only ${gap}% remains to hit the ${round2(industryTargetPct)}% benchmark.` : 'Meets industry benchmark.'}`;
+    return `Good foundation (${round2(studentScorePct)}%) in ${skillName} — ${targetNote}.`;
   }
-  if (status === 'needs_improvement') {
-    return `Demonstrated ${round2(studentScorePct)}% vs ${round2(industryTargetPct)}% target (${gap > 0 ? `${gap}% gap` : 'close'}). Focus on guided practice for ${skillName}.`;
+  if (status === 'missing_skill' || studentScorePct < 40) {
+    return `High-priority improvement area (Needs Improvement): ${round2(studentScorePct)}% demonstrated — ${targetNote}. Start with fundamentals for ${skillName}.`;
   }
-  return `Priority skill gap: ${round2(studentScorePct)}% demonstrated vs ${round2(industryTargetPct)}% target (${gap}% gap). Start with fundamentals for ${skillName}.`;
+  return `Needs Improvement: ${round2(studentScorePct)}% demonstrated — ${targetNote}. Focus on guided practice for ${skillName}.`;
 }
 
 export interface ResourceQuizAnswerInput {
@@ -777,8 +921,15 @@ export function competencyLevelRank(level?: string | null): number {
 
 export function classifyRoadmapPhase(
   status: AssessmentStatus,
+  currentScorePct?: number | null,
 ): { phaseOrder: 1 | 2 | 3 | 4; phaseLabel: string } {
-  if (status === 'missing_skill') {
+  if (
+    status === 'missing_skill' ||
+    (status === 'needs_improvement' &&
+      currentScorePct !== null &&
+      currentScorePct !== undefined &&
+      currentScorePct < 40)
+  ) {
     return { phaseOrder: 1, phaseLabel: 'Critical Foundations' };
   }
   if (status === 'needs_improvement') {
@@ -816,18 +967,25 @@ export function buildSkillImportanceRationale(params: {
     targetScorePct,
     status,
   } = params;
-  const weightText = `${round2(industryWeight)}% industry weight`;
+  const weightText =
+    industryWeight > 0
+      ? `${round2(industryWeight)}% industry weight`
+      : 'pending approved industry weight';
 
-  if (status === 'missing_skill' && studentScorePct !== null) {
+  if (
+    (status === 'missing_skill' ||
+      (status === 'needs_improvement' && studentScorePct !== null && studentScorePct < 40)) &&
+    studentScorePct !== null
+  ) {
     const gap = round2(Math.max(0, targetScorePct - studentScorePct));
     return `${skillName} (${categoryName}) carries ${weightText} for ${careerRoleTitle} roles. Your assessed score (${round2(studentScorePct)}%) is ${gap}% below the ${round2(targetScorePct)}% target, making it an essential foundation to close first.`;
   }
   if (status === 'needs_improvement' && studentScorePct !== null) {
     const gap = round2(Math.max(0, targetScorePct - studentScorePct));
-    return `Employers hiring for ${careerRoleTitle} weight ${skillName} at ${weightText}. Lifting your score from ${round2(studentScorePct)}% to ${round2(targetScorePct)}% closes a ${gap}% gap in ${categoryName}.`;
+    return `Employers hiring for ${careerRoleTitle} track ${skillName} (${weightText}). Lifting your score from ${round2(studentScorePct)}% to ${round2(targetScorePct)}% closes a ${gap}% gap in ${categoryName}.`;
   }
   if (status === 'not_yet_assessed') {
-    return `${skillName} (${weightText}) has not been evaluated in your latest ${careerRoleTitle} assessment. Studying and assessing it removes blind spots and expands your readiness coverage.`;
+    return `${skillName} (${weightText}) has not been evaluated in your completed ${careerRoleTitle} assessments. Studying and assessing it removes blind spots and expands your readiness coverage.`;
   }
   if (studentScorePct !== null) {
     return `You already show solid capability in ${skillName} (${round2(studentScorePct)}% vs ${round2(targetScorePct)}% target, ${weightText}). Polishing it cements your advantage for ${careerRoleTitle} interviews.`;
@@ -899,17 +1057,31 @@ export function buildPracticalTasksForSkill(params: {
   categoryName: string;
   careerRoleTitle: string;
   status: AssessmentStatus;
+  currentScorePct?: number | null;
   resourceTitle?: string | null;
 }): RoadmapPracticalTask[] {
-  const { skillId, skillName, categoryName, careerRoleTitle, status, resourceTitle } = params;
-  const focusVerb =
-    status === 'missing_skill'
-      ? 'Draft foundational'
-      : status === 'needs_improvement'
-        ? 'Refactor and improve'
-        : status === 'not_yet_assessed'
-          ? 'Explore and document'
-          : 'Deliver a portfolio-ready';
+  const {
+    skillId,
+    skillName,
+    categoryName,
+    careerRoleTitle,
+    status,
+    currentScorePct,
+    resourceTitle,
+  } = params;
+  const isCritical =
+    status === 'missing_skill' ||
+    (status === 'needs_improvement' &&
+      currentScorePct !== null &&
+      currentScorePct !== undefined &&
+      currentScorePct < 40);
+  const focusVerb = isCritical
+    ? 'Draft foundational'
+    : status === 'needs_improvement'
+      ? 'Refactor and improve'
+      : status === 'not_yet_assessed'
+        ? 'Explore and document'
+        : 'Deliver a portfolio-ready';
 
   return [
     {
@@ -935,8 +1107,16 @@ export function buildPersonalizedRoadmapPlan(params: {
 }): RoadmapStagePlan[] {
   const { careerRoleTitle, skills } = params;
 
-  const missing = skills.filter((s) => s.assessment_status === 'missing_skill');
-  const weak = skills.filter((s) => s.assessment_status === 'needs_improvement');
+  const isCriticalFoundation = (s: RoadmapSkillInput) =>
+    s.assessment_status === 'missing_skill' ||
+    (s.assessment_status === 'needs_improvement' &&
+      s.student_score_pct !== null &&
+      s.student_score_pct < 40);
+
+  const missing = skills.filter(isCriticalFoundation);
+  const weak = skills.filter(
+    (s) => s.assessment_status === 'needs_improvement' && !isCriticalFoundation(s),
+  );
   const unassessed = skills.filter((s) => s.assessment_status === 'not_yet_assessed');
   const strengths = skills
     .filter((s) => s.assessment_status === 'good' || s.assessment_status === 'strong')
@@ -952,20 +1132,27 @@ export function buildPersonalizedRoadmapPlan(params: {
 
   missing.sort(sortFoundationalFirst);
   weak.sort(sortFoundationalFirst);
-  unassessed.sort(sortFoundationalFirst);
+  unassessed.sort((a, b) => {
+    if (b.industry_weight !== a.industry_weight) return b.industry_weight - a.industry_weight;
+    return competencyLevelRank(a.target_competency_level) - competencyLevelRank(b.target_competency_level);
+  });
 
   const requiredCount = missing.length + weak.length + unassessed.length;
   const polishSlice = requiredCount === 0 ? strengths.slice(0, 4) : strengths.slice(0, 2);
   const selected = [...missing, ...weak, ...unassessed, ...polishSlice];
 
   return selected.map((item, idx) => {
-    const { phaseOrder, phaseLabel } = classifyRoadmapPhase(item.assessment_status);
+    const isCritical = isCriticalFoundation(item);
+    const { phaseOrder, phaseLabel } = classifyRoadmapPhase(
+      item.assessment_status,
+      item.student_score_pct,
+    );
     let priority: 'high' | 'medium' | 'low' = 'low';
     let targetComp: 'good' | 'strong' = 'strong';
     let xp = 35;
     let estHours = 2.0;
 
-    if (item.assessment_status === 'missing_skill') {
+    if (isCritical) {
       priority = 'high';
       targetComp = 'good';
       xp = 60;
@@ -998,6 +1185,7 @@ export function buildPersonalizedRoadmapPlan(params: {
       categoryName: item.category_name,
       careerRoleTitle,
       status: item.assessment_status,
+      currentScorePct: item.student_score_pct,
       resourceTitle: item.resource_title,
     });
 

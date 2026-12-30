@@ -313,7 +313,7 @@ export function AssessmentRunnerPage() {
         <p className="text-sm text-content-secondary">
           You have answered <strong>{answeredCount}</strong> of <strong>{questions.length}</strong> questions.
           {answeredCount < questions.length &&
-            ' Any unanswered skills will remain Not Yet Assessed and will not be counted as zero.'}
+            ' Any unanswered questions will remain Not Yet Assessed and are excluded from scoring denominators (never counted as zero).'}
         </p>
       </Modal>
     </div>

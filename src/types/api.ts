@@ -77,8 +77,13 @@ export interface SkillComparisonDTO {
   skill_type: string
   student_score_pct: number | null
   industry_target_pct: number
-  industry_weight: number
+  industry_weight: number | null
+  weight_status?: 'approved' | 'pending_approval'
   gap_value: number | null
+  meets_target?: boolean | null
+  source_attempt_id?: number | null
+  assessed_at?: string | null
+  attempt_scope?: 'full' | 'category' | null
   assessment_status:
     | 'strong'
     | 'good'
@@ -95,7 +100,11 @@ export interface CategoryComparisonDTO {
   category_type: string
   student_score_pct: number | null
   industry_requirement_pct: number
+  category_full_target_pct?: number
+  assessed_skills_count?: number
+  total_skills_count?: number
   delta: number | null
+  meets_target?: boolean | null
   status: 'strong' | 'good' | 'needs_improvement' | 'missing_skill' | 'not_yet_assessed'
 }
 
@@ -320,6 +329,7 @@ export interface StudentDashboardDTO {
   category_overview: CategoryComparisonDTO[]
   strongest_skills: SkillComparisonDTO[]
   skills_needing_improvement: SkillComparisonDTO[]
+  unassessed_priorities?: SkillComparisonDTO[]
   recommended_next_focus: string
   roadmap_preview: RoadmapActivityDTO[]
   recent_activities: Array<{ title: string; date: string; kind: string }>
@@ -329,6 +339,7 @@ export interface StudentDashboardDTO {
     date: string
     overall_score_pct: number
     industry_skill_match_pct: number | null
+    attempt_scope?: 'full' | 'category' | null
   }>
   is_sample_user: boolean
 }
@@ -390,11 +401,14 @@ export interface AssessmentResultDTO {
   attempt_id: number
   career_role_id: number
   career_role_title: string
+  attempt_scope?: 'full' | 'category'
+  category_id?: number | null
+  category_name?: string | null
   evaluated_at: string
   duration_seconds: number | null
   overall_score_pct: number
-  objective_score_pct: number
-  scenario_score_pct: number
+  objective_score_pct: number | null
+  scenario_score_pct: number | null
   correct_count: number
   total_questions: number
   answered_count?: number | null
@@ -424,6 +438,7 @@ export interface AssessmentResultDTO {
     score_pct: number | null
     industry_weight_snapshot: number | null
     gap_value: number | null
+    meets_target?: boolean | null
     assessment_status: 'strong' | 'good' | 'needs_improvement' | 'missing_skill' | 'not_yet_assessed'
     explanation: string | null
   }>
@@ -434,6 +449,8 @@ export interface SkillGapResponseDTO {
   career_role_title: string
   has_assessment_evidence: boolean
   latest_attempt_id: number | null
+  evidence_attempt_ids?: number[]
+  scoring_methodology_version?: string
   assessment_date: string | null
   industry_skill_match_pct: number | null
   career_readiness_score: number | null
@@ -445,6 +462,7 @@ export interface SkillGapResponseDTO {
   weaknesses: SkillComparisonDTO[]
   missing_skills: SkillComparisonDTO[]
   unassessed_skills: SkillComparisonDTO[]
+  unassessed_priorities?: SkillComparisonDTO[]
   priority_gaps: SkillComparisonDTO[]
   methodology_notes: string
 }
@@ -476,7 +494,9 @@ export interface ReportsSummaryDTO {
     industry_skill_match_pct: number | null
     career_readiness_score: number | null
     total_questions: number
+    answered_count?: number | null
     correct_count: number
+    attempt_scope?: 'full' | 'category'
   }>
   completed_learning_activities: Array<{
     title: string

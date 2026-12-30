@@ -102,7 +102,7 @@ export function ReportsPage() {
           <MetricCard
             title="Overall Progress"
             value={`${report.overall_progress_pct.toFixed(0)}%`}
-            subtitle="QA skill areas covered"
+            subtitle="Personalized roadmap completion"
             icon={<TrendingUp className="h-5 w-5" />}
             accent="lavender"
           />
@@ -184,7 +184,16 @@ export function ReportsPage() {
                     <div>
                       <p className="text-xs font-bold text-content-primary">{item.title}</p>
                       <p className="text-[11px] text-content-muted">
-                        {new Date(item.evaluated_at).toLocaleDateString()} · {item.correct_count}/{item.total_questions} correct
+                        {new Date(item.evaluated_at).toLocaleDateString()}
+                        {item.attempt_scope === 'category'
+                          ? ' · Category Practice'
+                          : item.attempt_scope === 'full'
+                            ? ' · Full Assessment'
+                            : ''}{' '}
+                        ·{' '}
+                        {typeof item.answered_count === 'number' && item.answered_count < item.total_questions
+                          ? `${item.correct_count}/${item.answered_count} answered (${item.total_questions} total)`
+                          : `${item.correct_count}/${item.total_questions} correct`}
                       </p>
                     </div>
                     <span className="text-sm font-extrabold text-[#6542C8] dark:text-[#B49BFF]">

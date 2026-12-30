@@ -887,8 +887,14 @@ async function loadStoreFromDb(target: CareerMateStore): Promise<void> {
       evaluated_at: res.evaluatedAt,
       duration_seconds: res.durationSeconds,
       overall_score_pct: res.overallScorePct,
-      objective_score_pct: res.objectiveScorePct,
-      scenario_score_pct: res.scenarioScorePct,
+      objective_score_pct:
+        res.readinessBreakdown?.objective_score_pct === 'not_yet_assessed'
+          ? null
+          : res.objectiveScorePct,
+      scenario_score_pct:
+        res.readinessBreakdown?.scenario_component_status === 'excluded_no_evidence'
+          ? null
+          : res.scenarioScorePct,
       correct_count: res.correctCount,
       total_questions: res.totalQuestions,
       answered_count: res.answeredCount,
@@ -1255,261 +1261,308 @@ export async function persistUserBundle(userId: number): Promise<void> {
   }
 }
 
-export async function persistAssessmentAttempt(attemptId: number): Promise<void> {
-  try {
-    const attempt = store.attempts.find((a) => a.id === attemptId);
-    if (!attempt) return;
-    const answers = store.answers.filter((a) => a.attempt_id === attemptId);
-    const result = store.results.find((r) => r.attempt_id === attemptId);
-    const profile = store.profiles.find((p) => p.user_id === attempt.user_id);
+async function writeAssessmentAttemptTx(tx: DbExecutor, attemptId: number): Promise<void> {
+  const attempt = store.attempts.find((a) => a.id === attemptId);
+  if (!attempt) return;
+  const answers = store.answers.filter((a) => a.attempt_id === attemptId);
+  const result = store.results.find((r) => r.attempt_id === attemptId);
+  const profile = store.profiles.find((p) => p.user_id === attempt.user_id);
 
-    await db.transaction(async (tx) => {
+  await tx
+    .insert(schema.assessmentAttempts)
+    .values({
+      id: attempt.id,
+      userId: attempt.user_id,
+      careerRoleId: attempt.career_role_id,
+      categoryId: attempt.category_id,
+      status: attempt.status,
+      startedAt: attempt.started_at,
+      submittedAt: attempt.submitted_at,
+      durationSeconds: attempt.duration_seconds,
+      totalQuestions: attempt.total_questions,
+      answeredCount: attempt.answered_count,
+      questionIds: attempt.question_ids,
+    })
+    .onConflictDoUpdate({
+      target: schema.assessmentAttempts.id,
+      set: {
+        status: attempt.status,
+        submittedAt: attempt.submitted_at,
+        durationSeconds: attempt.duration_seconds,
+        answeredCount: attempt.answered_count,
+        questionIds: attempt.question_ids,
+      },
+    });
+
+  await tx.delete(schema.studentAnswers).where(eq(schema.studentAnswers.attemptId, attemptId));
+  if (answers.length > 0) {
+    await tx.insert(schema.studentAnswers).values(
+      answers.map((ans) => ({
+        attemptId: ans.attempt_id,
+        questionId: ans.question_id,
+        selectedOptionId: ans.selected_option_id,
+        timeSpentSeconds: ans.time_spent_seconds,
+      })),
+    );
+  }
+
+  if (result) {
+    // Historical assessment_results snapshots are immutable once recorded
+    await tx
+      .insert(schema.assessmentResults)
+      .values({
+        id: result.id,
+        attemptId: result.attempt_id,
+        userId: result.user_id,
+        careerRoleId: result.career_role_id,
+        evaluatedAt: result.evaluated_at,
+        durationSeconds: result.duration_seconds,
+        overallScorePct: result.overall_score_pct,
+        objectiveScorePct: result.objective_score_pct,
+        scenarioScorePct: result.scenario_score_pct,
+        correctCount: result.correct_count,
+        totalQuestions: result.total_questions,
+        answeredCount: result.answered_count,
+        pointsEarned: result.points_earned,
+        pointsPossible: result.points_possible,
+        industrySkillMatchPct: result.industry_skill_match_pct,
+        careerReadinessScore: result.career_readiness_score,
+        scoringMethodologyVersion: result.scoring_methodology_version,
+        readinessBreakdown: result.readiness_breakdown,
+        categoryBreakdown: result.category_breakdown,
+        calculationNotes: result.calculation_notes,
+        xpAwarded: result.xp_awarded,
+        skillResults: result.skill_results,
+      })
+      .onConflictDoNothing({
+        target: schema.assessmentResults.attemptId,
+      });
+  }
+
+  if (profile) {
+    await tx
+      .update(schema.studentProfiles)
+      .set({
+        xpTotal: profile.xp_total,
+        currentLevel: profile.current_level,
+        streakDays: profile.streak_days,
+        lastActivityDate: profile.last_activity_date,
+      })
+      .where(eq(schema.studentProfiles.userId, profile.user_id));
+  }
+}
+
+async function writeRoadmapForUserRoleTx(
+  tx: DbExecutor,
+  userId: number,
+  careerRoleId?: number,
+  removedCandidateActivityIds?: number[],
+): Promise<void> {
+  const targetRoadmaps = store.roadmaps.filter(
+    (rm) => rm.user_id === userId && (careerRoleId === undefined || rm.career_role_id === careerRoleId),
+  );
+  if (targetRoadmaps.length === 0) return;
+
+  for (const rm of targetRoadmaps) {
+    await tx
+      .insert(schema.learningRoadmaps)
+      .values({
+        id: rm.id,
+        userId: rm.user_id,
+        careerRoleId: rm.career_role_id,
+        basedOnAttemptId: rm.based_on_attempt_id,
+        title: rm.title,
+        currentLearningLevel: rm.current_learning_level,
+        isActive: rm.is_active,
+        overallProgressPct: rm.overall_progress_pct,
+        lastRefreshedAt: rm.last_refreshed_at,
+      })
+      .onConflictDoUpdate({
+        target: schema.learningRoadmaps.id,
+        set: {
+          basedOnAttemptId: rm.based_on_attempt_id,
+          title: rm.title,
+          currentLearningLevel: rm.current_learning_level,
+          isActive: rm.is_active,
+          overallProgressPct: rm.overall_progress_pct,
+          lastRefreshedAt: rm.last_refreshed_at,
+        },
+      });
+
+    const acts = store.roadmapActivities.filter((a) => a.roadmap_id === rm.id);
+    const keepIds = new Set(acts.map((a) => a.id));
+
+    for (const act of acts) {
       await tx
-        .insert(schema.assessmentAttempts)
+        .insert(schema.roadmapActivities)
         .values({
-          id: attempt.id,
-          userId: attempt.user_id,
-          careerRoleId: attempt.career_role_id,
-          categoryId: attempt.category_id,
-          status: attempt.status,
-          startedAt: attempt.started_at,
-          submittedAt: attempt.submitted_at,
-          durationSeconds: attempt.duration_seconds,
-          totalQuestions: attempt.total_questions,
-          answeredCount: attempt.answered_count,
-          questionIds: attempt.question_ids,
+          id: act.id,
+          roadmapId: act.roadmap_id,
+          skillId: act.skill_id,
+          primaryResourceId: act.primary_resource_id,
+          stageOrder: act.stage_order,
+          phaseOrder: act.phase_order,
+          phaseLabel: act.phase_label,
+          title: act.title,
+          whyImportant: act.why_important,
+          recommendedActivity: act.recommended_activity,
+          learningActivities: act.learning_activities,
+          practicalTasks: act.practical_tasks,
+          currentCompetency: act.current_competency,
+          targetCompetency: act.target_competency,
+          currentScorePct: act.current_score_pct,
+          targetScorePct: act.target_score_pct,
+          gapValue: act.gap_value,
+          industryWeight: act.industry_weight,
+          priorityLevel: act.priority_level,
+          rationale: act.rationale,
+          xpReward: act.xp_reward,
+          estimatedHours: act.estimated_hours,
         })
         .onConflictDoUpdate({
-          target: schema.assessmentAttempts.id,
+          target: schema.roadmapActivities.id,
           set: {
-            status: attempt.status,
-            submittedAt: attempt.submitted_at,
-            durationSeconds: attempt.duration_seconds,
-            answeredCount: attempt.answered_count,
-            questionIds: attempt.question_ids,
+            primaryResourceId: act.primary_resource_id,
+            stageOrder: act.stage_order,
+            phaseOrder: act.phase_order,
+            phaseLabel: act.phase_label,
+            title: act.title,
+            whyImportant: act.why_important,
+            recommendedActivity: act.recommended_activity,
+            learningActivities: act.learning_activities,
+            practicalTasks: act.practical_tasks,
+            currentCompetency: act.current_competency,
+            targetCompetency: act.target_competency,
+            currentScorePct: act.current_score_pct,
+            targetScorePct: act.target_score_pct,
+            gapValue: act.gap_value,
+            industryWeight: act.industry_weight,
+            priorityLevel: act.priority_level,
+            rationale: act.rationale,
+            xpReward: act.xp_reward,
+            estimatedHours: act.estimated_hours,
           },
         });
+    }
 
-      await tx.delete(schema.studentAnswers).where(eq(schema.studentAnswers.attemptId, attemptId));
-      if (answers.length > 0) {
-        await tx.insert(schema.studentAnswers).values(
-          answers.map((ans) => ({
-            attemptId: ans.attempt_id,
-            questionId: ans.question_id,
-            selectedOptionId: ans.selected_option_id,
-            timeSpentSeconds: ans.time_spent_seconds,
-          })),
-        );
-      }
-
-      if (result) {
+    const activeKeepIds = Array.from(keepIds);
+    if (activeKeepIds.length > 0) {
+      const progs = store.activityProgress.filter(
+        (ap) => ap.user_id === userId && activeKeepIds.includes(ap.activity_id),
+      );
+      for (const ap of progs) {
         await tx
-          .insert(schema.assessmentResults)
+          .insert(schema.studentLearningProgress)
           .values({
-            id: result.id,
-            attemptId: result.attempt_id,
-            userId: result.user_id,
-            careerRoleId: result.career_role_id,
-            evaluatedAt: result.evaluated_at,
-            durationSeconds: result.duration_seconds,
-            overallScorePct: result.overall_score_pct,
-            objectiveScorePct: result.objective_score_pct,
-            scenarioScorePct: result.scenario_score_pct,
-            correctCount: result.correct_count,
-            totalQuestions: result.total_questions,
-            answeredCount: result.answered_count,
-            pointsEarned: result.points_earned,
-            pointsPossible: result.points_possible,
-            industrySkillMatchPct: result.industry_skill_match_pct,
-            careerReadinessScore: result.career_readiness_score,
-            scoringMethodologyVersion: result.scoring_methodology_version,
-            readinessBreakdown: result.readiness_breakdown,
-            categoryBreakdown: result.category_breakdown,
-            calculationNotes: result.calculation_notes,
-            xpAwarded: result.xp_awarded,
-            skillResults: result.skill_results,
+            userId: ap.user_id,
+            activityId: ap.activity_id,
+            progressStatus: ap.progress_status,
+            progressPct: ap.progress_pct,
+            selfReported: ap.self_reported,
+            completedTaskIds: ap.completed_task_ids,
+            xpAwardedFlag: ap.xp_awarded_flag,
+            studentNotes: ap.student_notes,
+            startedAt: ap.started_at,
+            completedAt: ap.completed_at,
+            updatedAt: ap.updated_at,
           })
           .onConflictDoUpdate({
-            target: schema.assessmentResults.attemptId,
+            target: [
+              schema.studentLearningProgress.userId,
+              schema.studentLearningProgress.activityId,
+            ],
             set: {
-              overallScorePct: result.overall_score_pct,
-              objectiveScorePct: result.objective_score_pct,
-              scenarioScorePct: result.scenario_score_pct,
-              industrySkillMatchPct: result.industry_skill_match_pct,
-              careerReadinessScore: result.career_readiness_score,
-              readinessBreakdown: result.readiness_breakdown,
-              categoryBreakdown: result.category_breakdown,
-              skillResults: result.skill_results,
-              xpAwarded: result.xp_awarded,
+              progressStatus: ap.progress_status,
+              progressPct: ap.progress_pct,
+              selfReported: ap.self_reported,
+              completedTaskIds: ap.completed_task_ids,
+              xpAwardedFlag: ap.xp_awarded_flag,
+              studentNotes: ap.student_notes,
+              startedAt: ap.started_at,
+              completedAt: ap.completed_at,
+              updatedAt: ap.updated_at,
             },
           });
       }
+    }
 
-      if (profile) {
-        await tx
-          .update(schema.studentProfiles)
-          .set({
-            xpTotal: profile.xp_total,
-            currentLevel: profile.current_level,
-            streakDays: profile.streak_days,
-            lastActivityDate: profile.last_activity_date,
-          })
-          .where(eq(schema.studentProfiles.userId, profile.user_id));
+    // Targeted deletion only for explicitly removed untouched activities (never broad notInArray wipes)
+    if (removedCandidateActivityIds && removedCandidateActivityIds.length > 0) {
+      const candidates = removedCandidateActivityIds.filter((id) => !keepIds.has(id));
+      if (candidates.length > 0) {
+        const existingProgressRows = await tx
+          .select()
+          .from(schema.studentLearningProgress)
+          .where(
+            and(
+              eq(schema.studentLearningProgress.userId, userId),
+              inArray(schema.studentLearningProgress.activityId, candidates),
+            ),
+          );
+        const protectedIds = new Set(
+          existingProgressRows
+            .filter(
+              (p) =>
+                p.progressStatus !== 'not_started' ||
+                p.progressPct > 0 ||
+                (Array.isArray(p.completedTaskIds) && p.completedTaskIds.length > 0) ||
+                Boolean(p.studentNotes?.trim()),
+            )
+            .map((p) => p.activityId),
+        );
+        const safeDeleteIds = candidates.filter((id) => !protectedIds.has(id));
+        if (safeDeleteIds.length > 0) {
+          await tx
+            .delete(schema.roadmapActivities)
+            .where(
+              and(
+                eq(schema.roadmapActivities.roadmapId, rm.id),
+                inArray(schema.roadmapActivities.id, safeDeleteIds),
+              ),
+            );
+        }
       }
+    }
+  }
+}
+
+export async function persistAssessmentAttempt(attemptId: number): Promise<void> {
+  try {
+    await db.transaction(async (tx) => {
+      await writeAssessmentAttemptTx(tx, attemptId);
     });
   } catch (error) {
     throw wrapDbError('persistAssessmentAttempt', error);
   }
 }
 
-export async function persistRoadmapForUserRole(userId: number, careerRoleId?: number): Promise<void> {
+export async function persistRoadmapForUserRole(
+  userId: number,
+  careerRoleId?: number,
+  removedCandidateActivityIds?: number[],
+): Promise<void> {
   try {
-    const targetRoadmaps = store.roadmaps.filter(
-      (rm) => rm.user_id === userId && (careerRoleId === undefined || rm.career_role_id === careerRoleId),
-    );
-    if (targetRoadmaps.length === 0) return;
-
     await db.transaction(async (tx) => {
-      for (const rm of targetRoadmaps) {
-        await tx
-          .insert(schema.learningRoadmaps)
-          .values({
-            id: rm.id,
-            userId: rm.user_id,
-            careerRoleId: rm.career_role_id,
-            basedOnAttemptId: rm.based_on_attempt_id,
-            title: rm.title,
-            currentLearningLevel: rm.current_learning_level,
-            isActive: rm.is_active,
-            overallProgressPct: rm.overall_progress_pct,
-            lastRefreshedAt: rm.last_refreshed_at,
-          })
-          .onConflictDoUpdate({
-            target: schema.learningRoadmaps.id,
-            set: {
-              basedOnAttemptId: rm.based_on_attempt_id,
-              title: rm.title,
-              currentLearningLevel: rm.current_learning_level,
-              isActive: rm.is_active,
-              overallProgressPct: rm.overall_progress_pct,
-              lastRefreshedAt: rm.last_refreshed_at,
-            },
-          });
-
-        const acts = store.roadmapActivities.filter((a) => a.roadmap_id === rm.id);
-        const keepIds = acts.map((a) => a.id);
-
-        if (keepIds.length > 0) {
-          await tx
-            .delete(schema.roadmapActivities)
-            .where(
-              and(
-                eq(schema.roadmapActivities.roadmapId, rm.id),
-                notInArray(schema.roadmapActivities.id, keepIds),
-              ),
-            );
-        } else {
-          await tx
-            .delete(schema.roadmapActivities)
-            .where(eq(schema.roadmapActivities.roadmapId, rm.id));
-        }
-
-        for (const act of acts) {
-          await tx
-            .insert(schema.roadmapActivities)
-            .values({
-              id: act.id,
-              roadmapId: act.roadmap_id,
-              skillId: act.skill_id,
-              primaryResourceId: act.primary_resource_id,
-              stageOrder: act.stage_order,
-              phaseOrder: act.phase_order,
-              phaseLabel: act.phase_label,
-              title: act.title,
-              whyImportant: act.why_important,
-              recommendedActivity: act.recommended_activity,
-              learningActivities: act.learning_activities,
-              practicalTasks: act.practical_tasks,
-              currentCompetency: act.current_competency,
-              targetCompetency: act.target_competency,
-              currentScorePct: act.current_score_pct,
-              targetScorePct: act.target_score_pct,
-              gapValue: act.gap_value,
-              industryWeight: act.industry_weight,
-              priorityLevel: act.priority_level,
-              rationale: act.rationale,
-              xpReward: act.xp_reward,
-              estimatedHours: act.estimated_hours,
-            })
-            .onConflictDoUpdate({
-              target: schema.roadmapActivities.id,
-              set: {
-                primaryResourceId: act.primary_resource_id,
-                stageOrder: act.stage_order,
-                phaseOrder: act.phase_order,
-                phaseLabel: act.phase_label,
-                title: act.title,
-                whyImportant: act.why_important,
-                recommendedActivity: act.recommended_activity,
-                learningActivities: act.learning_activities,
-                practicalTasks: act.practical_tasks,
-                currentCompetency: act.current_competency,
-                targetCompetency: act.target_competency,
-                currentScorePct: act.current_score_pct,
-                targetScorePct: act.target_score_pct,
-                gapValue: act.gap_value,
-                industryWeight: act.industry_weight,
-                priorityLevel: act.priority_level,
-                rationale: act.rationale,
-                xpReward: act.xp_reward,
-                estimatedHours: act.estimated_hours,
-              },
-            });
-        }
-
-        if (keepIds.length > 0) {
-          const progs = store.activityProgress.filter(
-            (ap) => ap.user_id === userId && keepIds.includes(ap.activity_id),
-          );
-          for (const ap of progs) {
-            await tx
-              .insert(schema.studentLearningProgress)
-              .values({
-                userId: ap.user_id,
-                activityId: ap.activity_id,
-                progressStatus: ap.progress_status,
-                progressPct: ap.progress_pct,
-                selfReported: ap.self_reported,
-                completedTaskIds: ap.completed_task_ids,
-                xpAwardedFlag: ap.xp_awarded_flag,
-                studentNotes: ap.student_notes,
-                startedAt: ap.started_at,
-                completedAt: ap.completed_at,
-                updatedAt: ap.updated_at,
-              })
-              .onConflictDoUpdate({
-                target: [
-                  schema.studentLearningProgress.userId,
-                  schema.studentLearningProgress.activityId,
-                ],
-                set: {
-                  progressStatus: ap.progress_status,
-                  progressPct: ap.progress_pct,
-                  selfReported: ap.self_reported,
-                  completedTaskIds: ap.completed_task_ids,
-                  xpAwardedFlag: ap.xp_awarded_flag,
-                  studentNotes: ap.student_notes,
-                  startedAt: ap.started_at,
-                  completedAt: ap.completed_at,
-                  updatedAt: ap.updated_at,
-                },
-              });
-          }
-        }
-      }
+      await writeRoadmapForUserRoleTx(tx, userId, careerRoleId, removedCandidateActivityIds);
     });
   } catch (error) {
     throw wrapDbError('persistRoadmapForUserRole', error);
+  }
+}
+
+export async function persistAssessmentSubmissionAndRoadmap(
+  attemptId: number,
+  userId: number,
+  careerRoleId: number,
+  removedCandidateActivityIds?: number[],
+): Promise<void> {
+  try {
+    await db.transaction(async (tx) => {
+      await writeAssessmentAttemptTx(tx, attemptId);
+      await writeRoadmapForUserRoleTx(tx, userId, careerRoleId, removedCandidateActivityIds);
+    });
+  } catch (error) {
+    throw wrapDbError('persistAssessmentSubmissionAndRoadmap', error);
   }
 }
 
@@ -1821,22 +1874,17 @@ export async function deleteStudyNoteRow(noteId: number, userId: number): Promis
 }
 
 /**
- * Syncs admin-managed framework tables (roles, categories, skills, synonyms, JDs,
- * extracted skills, weights, questions, options, resources, and user active flags)
- * inside a single atomic PostgreSQL transaction. Never resets student progress/notes.
+ * @deprecated Use the scoped helpers in `server/adminPersistence.ts` instead.
+ *
+ * Kept strictly non-deleting for backwards safety: inserts missing records using
+ * `onConflictDoNothing()` inside a single transaction. Never executes `notInArray(...)`
+ * deletions and never overwrites unrelated `users.is_active` flags or existing rows,
+ * preventing stale serverless snapshots from causing data loss across concurrent instances.
  */
 export async function persistAdminSnapshot(): Promise<void> {
   try {
     await db.transaction(async (tx) => {
-      // User status updates
-      for (const u of store.users) {
-        await tx
-          .update(schema.users)
-          .set({ isActive: u.is_active })
-          .where(eq(schema.users.id, u.id));
-      }
-
-      // Career roles
+      // Career roles (additive only)
       for (const cr of store.careerRoles) {
         await tx
           .insert(schema.careerRoles)
@@ -1849,20 +1897,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             isActive: cr.is_active,
             displayOrder: cr.display_order,
           })
-          .onConflictDoUpdate({
-            target: schema.careerRoles.id,
-            set: {
-              slug: cr.slug,
-              title: cr.title,
-              description: cr.description,
-              status: cr.status,
-              isActive: cr.is_active,
-              displayOrder: cr.display_order,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Categories
+      // Categories (additive only)
       for (const c of store.categories) {
         await tx
           .insert(schema.competencyCategories)
@@ -1875,19 +1913,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             description: c.description,
             displayOrder: c.display_order,
           })
-          .onConflictDoUpdate({
-            target: schema.competencyCategories.id,
-            set: {
-              name: c.name,
-              slug: c.slug,
-              categoryType: c.category_type,
-              description: c.description,
-              displayOrder: c.display_order,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Skills
+      // Skills (additive only)
       for (const s of store.skills) {
         await tx
           .insert(schema.skills)
@@ -1903,27 +1932,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             targetScorePct: s.target_score_pct,
             isActive: s.is_active,
           })
-          .onConflictDoUpdate({
-            target: schema.skills.id,
-            set: {
-              name: s.name,
-              normalizedName: s.normalized_name,
-              skillType: s.skill_type,
-              description: s.description,
-              targetCompetencyLevel: s.target_competency_level,
-              targetScorePct: s.target_score_pct,
-              isActive: s.is_active,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Synonyms (insert new + remove deleted)
-      const synIds = store.synonyms.map((s) => s.id);
-      if (synIds.length > 0) {
-        await tx.delete(schema.skillSynonyms).where(notInArray(schema.skillSynonyms.id, synIds));
-      } else {
-        await tx.delete(schema.skillSynonyms);
-      }
+      // Synonyms (additive only — never delete absent rows from a local snapshot)
       if (store.synonyms.length > 0) {
         await tx
           .insert(schema.skillSynonyms)
@@ -1940,13 +1952,7 @@ export async function persistAdminSnapshot(): Promise<void> {
           .onConflictDoNothing();
       }
 
-      // Job descriptions + extracted skills
-      const jdIds = store.jobDescriptions.map((j) => j.id);
-      if (jdIds.length > 0) {
-        await tx.delete(schema.jobDescriptions).where(notInArray(schema.jobDescriptions.id, jdIds));
-      } else {
-        await tx.delete(schema.jobDescriptions);
-      }
+      // Job descriptions (additive only — never delete absent rows from a local snapshot)
       for (const jd of store.jobDescriptions) {
         await tx
           .insert(schema.jobDescriptions)
@@ -1969,21 +1975,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             processingStatus: jd.processing_status,
             createdAt: jd.created_at,
           })
-          .onConflictDoUpdate({
-            target: schema.jobDescriptions.id,
-            set: {
-              processingStatus: jd.processing_status,
-              cleanedText: jd.cleaned_text,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      const extIds = store.extractedSkills.map((e) => e.id);
-      if (extIds.length > 0) {
-        await tx.delete(schema.extractedSkills).where(notInArray(schema.extractedSkills.id, extIds));
-      } else {
-        await tx.delete(schema.extractedSkills);
-      }
+      // Extracted skills (additive only — never delete absent rows from a local snapshot)
       for (const es of store.extractedSkills) {
         await tx
           .insert(schema.extractedSkills)
@@ -2003,20 +1998,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             reviewedAt: es.reviewed_at,
             updatedAt: es.updated_at,
           })
-          .onConflictDoUpdate({
-            target: schema.extractedSkills.id,
-            set: {
-              skillId: es.skill_id,
-              reviewStatus: es.review_status,
-              reviewNotes: es.review_notes,
-              reviewedBy: es.reviewed_by,
-              reviewedAt: es.reviewed_at,
-              updatedAt: es.updated_at,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Industry weights
+      // Industry weights (additive only)
       for (const w of store.weights) {
         await tx
           .insert(schema.industrySkillWeights)
@@ -2035,30 +2020,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             approvedBy: w.approved_by,
             approvedAt: w.approved_at,
           })
-          .onConflictDoUpdate({
-            target: schema.industrySkillWeights.id,
-            set: {
-              jdOccurrenceCount: w.jd_occurrence_count,
-              frequencyNorm: w.frequency_norm,
-              recencyNorm: w.recency_norm,
-              emphasisNorm: w.emphasis_norm,
-              calculatedWeight: w.calculated_weight,
-              normalizedWeight: w.normalized_weight,
-              methodologyNote: w.methodology_note,
-              reviewStatus: w.review_status,
-              approvedBy: w.approved_by,
-              approvedAt: w.approved_at,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Questions & options
-      const qIds = store.questions.map((q) => q.id);
-      if (qIds.length > 0) {
-        await tx.delete(schema.questions).where(notInArray(schema.questions.id, qIds));
-      } else {
-        await tx.delete(schema.questions);
-      }
+      // Questions & options (additive only — never delete absent rows from a local snapshot)
       for (const q of store.questions) {
         await tx
           .insert(schema.questions)
@@ -2078,31 +2043,9 @@ export async function persistAdminSnapshot(): Promise<void> {
             createdBy: q.created_by,
             updatedAt: q.updated_at,
           })
-          .onConflictDoUpdate({
-            target: schema.questions.id,
-            set: {
-              careerRoleId: q.career_role_id,
-              categoryId: q.category_id,
-              skillId: q.skill_id,
-              questionType: q.question_type,
-              competencyLevel: q.competency_level,
-              scenarioText: q.scenario_text,
-              questionText: q.question_text,
-              explanation: q.explanation,
-              points: q.points,
-              displayOrder: q.display_order,
-              isActive: q.is_active,
-              updatedAt: q.updated_at,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      const optIds = store.options.map((o) => o.id);
-      if (optIds.length > 0) {
-        await tx.delete(schema.questionOptions).where(notInArray(schema.questionOptions.id, optIds));
-      } else {
-        await tx.delete(schema.questionOptions);
-      }
       for (const o of store.options) {
         await tx
           .insert(schema.questionOptions)
@@ -2114,26 +2057,10 @@ export async function persistAdminSnapshot(): Promise<void> {
             isCorrect: o.is_correct,
             displayOrder: o.display_order,
           })
-          .onConflictDoUpdate({
-            target: schema.questionOptions.id,
-            set: {
-              optionLabel: o.option_label,
-              optionText: o.option_text,
-              isCorrect: o.is_correct,
-              displayOrder: o.display_order,
-            },
-          });
+          .onConflictDoNothing();
       }
 
-      // Learning resources
-      const resIds = store.resources.map((r) => r.id);
-      if (resIds.length > 0) {
-        await tx
-          .delete(schema.learningResources)
-          .where(notInArray(schema.learningResources.id, resIds));
-      } else {
-        await tx.delete(schema.learningResources);
-      }
+      // Learning resources (additive only — never delete absent rows from a local snapshot)
       for (const r of store.resources) {
         await tx
           .insert(schema.learningResources)
@@ -2151,21 +2078,7 @@ export async function persistAdminSnapshot(): Promise<void> {
             availabilityStatus: r.availability_status,
             createdBy: r.created_by,
           })
-          .onConflictDoUpdate({
-            target: schema.learningResources.id,
-            set: {
-              skillId: r.skill_id,
-              categoryId: r.category_id,
-              title: r.title,
-              provider: r.provider,
-              resourceType: r.resource_type,
-              externalUrl: r.external_url,
-              difficultyLevel: r.difficulty_level,
-              estimatedDuration: r.estimated_duration,
-              description: r.description,
-              availabilityStatus: r.availability_status,
-            },
-          });
+          .onConflictDoNothing();
       }
 
       await syncPostgresSequences(tx);

@@ -5,11 +5,14 @@ import {
   METHODOLOGY_NOTE,
   SCORING_METHODOLOGY_VERSION,
   buildExplanationForSkill,
+  aggregateSkillEvidence,
   calculateFrameworkWeights,
   classifySkillStatus,
   computeCareerReadinessScore,
   computeEarnedBadges,
   computeIndustrySkillMatch,
+  computeMeetsTarget,
+  computeNextStreakDays,
   computeResourceQuizPerformance,
   extractSkillsFromText,
   StudyNoteProgressTag,
@@ -228,6 +231,7 @@ export interface SkillAssessmentResultRecord {
   score_pct: number | null;
   industry_weight_snapshot: number | null;
   gap_value: number | null;
+  meets_target?: boolean | null;
   assessment_status: AssessmentStatus;
   explanation: string | null;
 }
@@ -240,8 +244,8 @@ export interface AssessmentResultRecord {
   evaluated_at: string;
   duration_seconds: number | null;
   overall_score_pct: number;
-  objective_score_pct: number;
-  scenario_score_pct: number;
+  objective_score_pct: number | null;
+  scenario_score_pct: number | null;
   correct_count: number;
   total_questions: number;
   answered_count: number;
@@ -865,37 +869,50 @@ export class CareerMateStore {
       }
     }
 
-    // Latest completed assessment result for this user & role
-    const latestResult = [...this.results]
+    // Aggregate latest assessed evidence per skill across ALL submitted attempts for this user & role
+    const roleResults = [...this.results]
       .filter((r) => r.user_id === userId && r.career_role_id === role.id)
-      .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id)[0] ?? null;
+      .sort((a, b) => b.evaluated_at.localeCompare(a.evaluated_at) || b.id - a.id);
+    const latestResult = roleResults[0] ?? null;
 
-    const scoreBySkill = new Map<number, SkillAssessmentResultRecord>();
-    if (latestResult) {
-      for (const sr of latestResult.skill_results) {
-        scoreBySkill.set(sr.skill_id, sr);
-      }
-    }
+    const attemptsById = new Map(this.attempts.map((a) => [a.id, a]));
+    const aggregated = aggregateSkillEvidence(
+      roleResults.map((r) => ({
+        id: r.id,
+        attempt_id: r.attempt_id,
+        evaluated_at: r.evaluated_at,
+        attempt_scope: attemptsById.get(r.attempt_id)?.category_id ? 'category' : 'full',
+        objective_score_pct: r.objective_score_pct,
+        scenario_score_pct: r.scenario_score_pct,
+        skill_results: r.skill_results,
+      })),
+    );
 
-    const assessedPairs: Array<[number, number]> = [];
+    const assessedPairs: Array<[number | null, number]> = [];
     const skillComparisons = roleSkills.map((skill) => {
       const cat = roleCategories.find((c) => c.id === skill.category_id);
       const wRec = approvedWeights.get(skill.id);
-      const weight = wRec ? wRec.normalized_weight : 5.0;
-      const sr = scoreBySkill.get(skill.id);
-      const studentScorePct = sr && sr.score_pct !== null ? round2(sr.score_pct) : null;
+      const weight = wRec ? round2(wRec.normalized_weight) : null;
+      const weightStatus: 'approved' | 'pending_approval' =
+        wRec !== undefined ? 'approved' : 'pending_approval';
+      const ev = aggregated.bySkillId.get(skill.id) ?? null;
+      const studentScorePct = ev ? round2(ev.score_pct) : null;
       const status = classifySkillStatus(studentScorePct);
+      const meetsTarget = computeMeetsTarget(studentScorePct, skill.target_score_pct);
       const gapValue =
         studentScorePct !== null ? round2(skill.target_score_pct - studentScorePct) : null;
 
-      if (studentScorePct !== null) {
+      if (studentScorePct !== null && weight !== null && weight > 0) {
         assessedPairs.push([weight, studentScorePct / 100.0]);
       }
 
+      // Unassessed skills never receive an arbitrary priority_score; demonstrated gaps use real gap × weight
       const priorityScore =
         studentScorePct === null
-          ? round2(weight * 0.65)
-          : round2(Math.max(0, skill.target_score_pct - studentScorePct) * (weight / 10));
+          ? 0
+          : weight !== null
+            ? round2(Math.max(0, skill.target_score_pct - studentScorePct) * (weight / 10))
+            : round2(Math.max(0, skill.target_score_pct - studentScorePct));
 
       return {
         skill_id: skill.id,
@@ -905,10 +922,15 @@ export class CareerMateStore {
         skill_type: skill.skill_type,
         student_score_pct: studentScorePct,
         industry_target_pct: round2(skill.target_score_pct),
-        industry_weight: round2(weight),
+        industry_weight: weight,
+        weight_status: weightStatus,
         gap_value: gapValue,
+        meets_target: meetsTarget,
         assessment_status: status,
         priority_score: priorityScore,
+        source_attempt_id: ev?.source_attempt_id ?? null,
+        assessed_at: ev?.assessed_at ?? null,
+        attempt_scope: ev?.attempt_scope ?? null,
         explanation: buildExplanationForSkill({
           skillName: skill.name,
           studentScorePct,
@@ -932,10 +954,14 @@ export class CareerMateStore {
     const categoryComparisons = roleCategories.map((cat) => {
       const catSkills = skillComparisons.filter((s) => s.category_id === cat.id);
       const assessed = catSkills.filter((s) => s.student_score_pct !== null);
-      const avgTarget =
+      const fullTarget =
         catSkills.length > 0
           ? round2(catSkills.reduce((sum, s) => sum + s.industry_target_pct, 0) / catSkills.length)
           : 75;
+      const avgTarget =
+        assessed.length > 0
+          ? round2(assessed.reduce((sum, s) => sum + s.industry_target_pct, 0) / assessed.length)
+          : fullTarget;
       const avgScore =
         assessed.length > 0
           ? round2(
@@ -948,7 +974,11 @@ export class CareerMateStore {
         category_type: cat.category_type,
         student_score_pct: avgScore,
         industry_requirement_pct: avgTarget,
+        category_full_target_pct: fullTarget,
+        assessed_skills_count: assessed.length,
+        total_skills_count: catSkills.length,
         delta: avgScore !== null ? round2(avgScore - avgTarget) : null,
+        meets_target: avgScore !== null ? avgScore >= avgTarget : null,
         status: classifySkillStatus(avgScore),
       };
     });
@@ -964,7 +994,7 @@ export class CareerMateStore {
       industrySkillMatchPct,
       assessedCategories,
       totalCategories: roleCategories.length,
-      scenarioScorePct: latestResult?.scenario_score_pct ?? 0,
+      scenarioScorePct: aggregated.latestScenarioScorePct,
       roadmapCompletionPct,
     });
 
@@ -981,16 +1011,28 @@ export class CareerMateStore {
       (s) => s.assessment_status === 'not_yet_assessed',
     );
 
-    const priorityGaps = [...missingSkills, ...weaknesses, ...unassessedSkills].sort(
-      (a, b) => b.priority_score - a.priority_score,
+    // Demonstrated gaps only — never mix unassessed skills into priority_gaps
+    const priorityGaps = [...missingSkills, ...weaknesses].sort(
+      (a, b) =>
+        b.priority_score - a.priority_score ||
+        (b.industry_weight ?? -1) - (a.industry_weight ?? -1),
+    );
+
+    // Separate list of unassessed skills ranked strictly by approved industry weight
+    const unassessedPriorities = [...unassessedSkills].sort(
+      (a, b) =>
+        (b.industry_weight ?? -1) - (a.industry_weight ?? -1) ||
+        a.skill_name.localeCompare(b.skill_name),
     );
 
     return {
       career_role_id: role.id,
       career_role_title: role.title,
-      has_assessment_evidence: latestResult !== null,
+      has_assessment_evidence: aggregated.bySkillId.size > 0,
       latest_attempt_id: latestResult?.attempt_id ?? null,
       assessment_date: latestResult?.evaluated_at ?? null,
+      evidence_attempt_ids: aggregated.evidenceAttemptIds,
+      scoring_methodology_version: SCORING_METHODOLOGY_VERSION,
       industry_skill_match_pct: industrySkillMatchPct,
       career_readiness_score: readiness.score,
       readiness_breakdown: readiness.breakdown,
@@ -1001,12 +1043,17 @@ export class CareerMateStore {
       weaknesses,
       missing_skills: missingSkills,
       unassessed_skills: unassessedSkills,
+      unassessed_priorities: unassessedPriorities,
       priority_gaps: priorityGaps,
       methodology_notes: CAREER_READINESS_METHODOLOGY_DOC,
     };
   }
 
   gradeAndFinalizeAttempt(attempt: AssessmentAttemptRecord): AssessmentResultRecord {
+    if (attempt.status !== 'in_progress') {
+      throw new Error(`Cannot submit assessment attempt in status '${attempt.status}'.`);
+    }
+
     const nowIso = new Date().toISOString();
     const attemptQuestions = attempt.question_ids
       .map((qid) => this.questions.find((q) => q.id === qid))
@@ -1018,72 +1065,117 @@ export class CareerMateStore {
     }
 
     let correctCount = 0;
+    let answeredCount = 0;
     let pointsEarned = 0;
     let pointsPossible = 0;
-    let objCorrect = 0;
-    let objTotal = 0;
-    let scenCorrect = 0;
-    let scenTotal = 0;
+    let objPointsEarned = 0;
+    let objPointsPossible = 0;
+    let scenPointsEarned = 0;
+    let scenPointsPossible = 0;
 
     const skillBuckets = new Map<
       number,
-      { total: number; correct: number; skill: SkillRecord; catName: string }
+      {
+        answered: number;
+        correct: number;
+        pointsEarned: number;
+        pointsPossible: number;
+        skill: SkillRecord;
+        catName: string;
+      }
     >();
     const catBuckets = new Map<
       number,
-      { total: number; correct: number; catName: string }
+      {
+        answered: number;
+        correct: number;
+        pointsEarned: number;
+        pointsPossible: number;
+        catName: string;
+      }
     >();
 
     for (const q of attemptQuestions) {
       const ans = ansByQ.get(q.id);
-      const correctOpt = this.options.find((o) => o.question_id === q.id && o.is_correct);
-      const isCorrect =
-        ans?.selected_option_id !== null &&
-        ans?.selected_option_id !== undefined &&
-        correctOpt?.id === ans.selected_option_id;
-
-      pointsPossible += q.points;
-      if (isCorrect) {
-        correctCount += 1;
-        pointsEarned += q.points;
-      }
-
-      if (q.question_type === 'scenario_based') {
-        scenTotal += 1;
-        if (isCorrect) scenCorrect += 1;
-      } else {
-        objTotal += 1;
-        if (isCorrect) objCorrect += 1;
-      }
+      const isAnswered =
+        ans?.selected_option_id !== null && ans?.selected_option_id !== undefined;
 
       const skill = this.skills.find((s) => s.id === q.skill_id);
       const cat = this.categories.find((c) => c.id === q.category_id);
-      if (skill) {
-        const sb = skillBuckets.get(skill.id) ?? {
-          total: 0,
+
+      // Ensure bucket exists so unanswered skills/categories are transparently recorded as null
+      if (skill && !skillBuckets.has(skill.id)) {
+        skillBuckets.set(skill.id, {
+          answered: 0,
           correct: 0,
+          pointsEarned: 0,
+          pointsPossible: 0,
           skill,
           catName: cat?.name ?? 'General',
-        };
-        sb.total += 1;
-        if (isCorrect) sb.correct += 1;
-        skillBuckets.set(skill.id, sb);
+        });
+      }
+      if (!catBuckets.has(q.category_id)) {
+        catBuckets.set(q.category_id, {
+          answered: 0,
+          correct: 0,
+          pointsEarned: 0,
+          pointsPossible: 0,
+          catName: cat?.name ?? 'General',
+        });
       }
 
-      const cb = catBuckets.get(q.category_id) ?? {
-        total: 0,
-        correct: 0,
-        catName: cat?.name ?? 'General',
-      };
-      cb.total += 1;
-      if (isCorrect) cb.correct += 1;
-      catBuckets.set(q.category_id, cb);
+      // Unanswered questions are excluded from ALL scoring denominators (never counted as 0%)
+      if (!isAnswered) {
+        continue;
+      }
+
+      const correctOpt = this.options.find((o) => o.question_id === q.id && o.is_correct);
+      const isCorrect = correctOpt?.id === ans.selected_option_id;
+      const pts = q.points > 0 ? q.points : 1;
+
+      answeredCount += 1;
+      pointsPossible += pts;
+      if (isCorrect) {
+        correctCount += 1;
+        pointsEarned += pts;
+      }
+
+      if (q.question_type === 'scenario_based') {
+        scenPointsPossible += pts;
+        if (isCorrect) scenPointsEarned += pts;
+      } else {
+        objPointsPossible += pts;
+        if (isCorrect) objPointsEarned += pts;
+      }
+
+      if (skill) {
+        const sb = skillBuckets.get(skill.id)!;
+        sb.answered += 1;
+        sb.pointsPossible += pts;
+        if (isCorrect) {
+          sb.correct += 1;
+          sb.pointsEarned += pts;
+        }
+      }
+
+      const cb = catBuckets.get(q.category_id)!;
+      cb.answered += 1;
+      cb.pointsPossible += pts;
+      if (isCorrect) {
+        cb.correct += 1;
+        cb.pointsEarned += pts;
+      }
     }
 
-    const overallScorePct =
-      pointsPossible > 0 ? round2((pointsEarned / pointsPossible) * 100.0) : 0;
-    const objectiveScorePct = objTotal > 0 ? round2((objCorrect / objTotal) * 100.0) : overallScorePct;
-    const scenarioScorePct = scenTotal > 0 ? round2((scenCorrect / scenTotal) * 100.0) : overallScorePct;
+    if (answeredCount === 0 || pointsPossible <= 0) {
+      throw new Error('Cannot submit assessment without at least one answered question.');
+    }
+
+    const overallScorePct = round2((pointsEarned / pointsPossible) * 100.0);
+    const objectiveScorePct =
+      objPointsPossible > 0 ? round2((objPointsEarned / objPointsPossible) * 100.0) : null;
+    const scenarioScorePct =
+      scenPointsPossible > 0 ? round2((scenPointsEarned / scenPointsPossible) * 100.0) : null;
 
     const approvedWeights = new Map<number, number>();
     for (const w of this.weights) {
@@ -1095,13 +1187,18 @@ export class CareerMateStore {
       }
     }
 
-    const assessedPairs: Array<[number, number]> = [];
+    const assessedPairs: Array<[number | null, number]> = [];
     const skillResults: SkillAssessmentResultRecord[] = [];
     for (const [, bucket] of skillBuckets) {
-      const scorePct = bucket.total > 0 ? round2((bucket.correct / bucket.total) * 100.0) : null;
-      const weight = approvedWeights.get(bucket.skill.id) ?? 5.0;
+      const scorePct =
+        bucket.pointsPossible > 0
+          ? round2((bucket.pointsEarned / bucket.pointsPossible) * 100.0)
+          : null;
+      const approvedWeight = approvedWeights.get(bucket.skill.id) ?? null;
+      const weight = approvedWeight !== null ? round2(approvedWeight) : null;
       const status = classifySkillStatus(scorePct);
-      if (scorePct !== null) {
+      const meetsTarget = computeMeetsTarget(scorePct, bucket.skill.target_score_pct);
+      if (scorePct !== null && weight !== null && weight > 0) {
         assessedPairs.push([weight, scorePct / 100.0]);
       }
       skillResults.push({
@@ -1109,11 +1206,13 @@ export class CareerMateStore {
         skill_name_snapshot: bucket.skill.name,
         category_name_snapshot: bucket.catName,
         target_score_pct_snapshot: round2(bucket.skill.target_score_pct),
-        questions_total: bucket.total,
+        questions_total: bucket.answered,
         questions_correct: bucket.correct,
         score_pct: scorePct,
-        industry_weight_snapshot: round2(weight),
-        gap_value: scorePct !== null ? round2(bucket.skill.target_score_pct - scorePct) : null,
+        industry_weight_snapshot: weight,
+        gap_value:
+          scorePct !== null ? round2(bucket.skill.target_score_pct - scorePct) : null,
+        meets_target: meetsTarget,
         assessment_status: status,
         explanation: buildExplanationForSkill({
           skillName: bucket.skill.name,
@@ -1125,13 +1224,14 @@ export class CareerMateStore {
     }
 
     const categoryBreakdown = Array.from(catBuckets.entries()).map(([catId, b]) => {
-      const scorePct = b.total > 0 ? round2((b.correct / b.total) * 100.0) : null;
+      const scorePct =
+        b.pointsPossible > 0 ? round2((b.pointsEarned / b.pointsPossible) * 100.0) : null;
       return {
         category_id: catId,
         category_name: b.catName,
         score_pct: scorePct,
         correct_count: b.correct,
-        total_questions: b.total,
+        total_questions: b.answered,
         status: classifySkillStatus(scorePct),
       };
     });
@@ -1154,14 +1254,13 @@ export class CareerMateStore {
 
     const xpAwarded = Math.max(40, Math.round(overallScorePct * 1.2) + correctCount * 3);
     const startedMs = new Date(attempt.started_at).getTime();
-    const durationSeconds = attempt.duration_seconds ?? Math.max(30, Math.round((Date.now() - startedMs) / 1000));
+    const durationSeconds =
+      attempt.duration_seconds ?? Math.max(30, Math.round((Date.now() - startedMs) / 1000));
 
     attempt.status = 'submitted';
     attempt.submitted_at = nowIso;
     attempt.duration_seconds = durationSeconds;
-    attempt.answered_count = Array.from(ansByQ.values()).filter(
-      (a) => a.selected_option_id !== null,
-    ).length;
+    attempt.answered_count = answeredCount;
 
     const result: AssessmentResultRecord = {
       id: this.nextId(),
@@ -1175,16 +1274,20 @@ export class CareerMateStore {
       scenario_score_pct: scenarioScorePct,
       correct_count: correctCount,
       total_questions: attemptQuestions.length,
-      answered_count: attempt.answered_count,
+      answered_count: answeredCount,
       points_earned: pointsEarned,
       points_possible: pointsPossible,
       industry_skill_match_pct: industrySkillMatchPct,
       career_readiness_score: readiness.score,
       scoring_methodology_version: SCORING_METHODOLOGY_VERSION,
-      readiness_breakdown: readiness.breakdown,
+      readiness_breakdown: {
+        ...readiness.breakdown,
+        objective_score_pct: objectiveScorePct !== null ? objectiveScorePct : 'not_yet_assessed',
+        attempt_scope: attempt.category_id ? 'category' : 'full',
+      },
       category_breakdown: categoryBreakdown,
       calculation_notes:
-        'Unassessed skills are excluded from Industry Skill Match denominator. Career Readiness combines Match (60%), Category Coverage (25%), and Applied/Roadmap (15%).',
+        'Unanswered questions and unassessed skills are excluded from all scoring denominators (never treated as zero). Objective and scenario scores are null when not answered. Points weighting is applied consistently.',
       xp_awarded: xpAwarded,
       skill_results: skillResults,
     };
@@ -1197,7 +1300,11 @@ export class CareerMateStore {
       profile.current_level = 1 + Math.floor(profile.xp_total / 300);
       const today = new Date().toISOString().slice(0, 10);
       if (profile.last_activity_date !== today) {
-        profile.streak_days = profile.last_activity_date ? profile.streak_days + 1 : 1;
+        profile.streak_days = computeNextStreakDays(
+          profile.last_activity_date,
+          profile.streak_days,
+          today,
+        );
         profile.last_activity_date = today;
       }
     }
@@ -1231,7 +1338,7 @@ export class CareerMateStore {
         target_competency_level: skillRec?.target_competency_level ?? 'intermediate',
         student_score_pct: sc.student_score_pct,
         industry_target_pct: sc.industry_target_pct,
-        industry_weight: sc.industry_weight,
+        industry_weight: sc.industry_weight ?? 0,
         gap_value: sc.gap_value,
         assessment_status: sc.assessment_status,
         priority_score: sc.priority_score,
@@ -1513,7 +1620,11 @@ export class CareerMateStore {
         profile.current_level = 1 + Math.floor(profile.xp_total / 300);
         const today = new Date().toISOString().slice(0, 10);
         if (profile.last_activity_date !== today) {
-          profile.streak_days = profile.last_activity_date ? profile.streak_days + 1 : 1;
+          profile.streak_days = computeNextStreakDays(
+            profile.last_activity_date,
+            profile.streak_days,
+            today,
+          );
           profile.last_activity_date = today;
         }
       }
