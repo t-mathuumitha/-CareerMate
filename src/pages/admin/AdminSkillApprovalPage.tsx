@@ -121,7 +121,7 @@ export function AdminSkillApprovalPage() {
               onClick={() => setFilterStatus(st)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
                 filterStatus === st
-                  ? 'bg-[#6542C8] text-white'
+                  ? 'bg-[#174B3A] text-white'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:bg-surface-muted'
               }`}
             >
@@ -147,13 +147,13 @@ export function AdminSkillApprovalPage() {
                   onClick={() => selectItem(item)}
                   className={`w-full rounded-[16px] border p-4 text-left transition ${
                     selected?.id === item.id
-                      ? 'border-2 border-[#6542C8] bg-[#E9DFFF]/50 dark:border-[#9B7AEA] dark:bg-[#2F2957]'
+                      ? 'border-2 border-[#174B3A] bg-[#E3EDE6]/50 dark:border-[#3B574B] dark:bg-[#21372E]'
                       : 'border-border-subtle bg-surface hover:bg-surface-muted/40'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-content-primary">{item.raw_term}</span>
-                    <span className="rounded-full bg-[#FFF0C2] px-2 py-0.5 text-[10px] font-bold capitalize text-[#7A5900]">
+                    <span className="rounded-full bg-[#E3EDE6] px-2 py-0.5 text-[10px] font-bold capitalize text-[#20352C]">
                       {item.review_status.replace('_', ' ')}
                     </span>
                   </div>
@@ -218,16 +218,16 @@ export function AdminSkillApprovalPage() {
                     type="checkbox"
                     checked={addSynonym}
                     onChange={(e) => setAddSynonym(e.target.checked)}
-                    className="h-4 w-4 accent-[#6542C8]"
+                    className="h-4 w-4 accent-[#174B3A]"
                   />
                   Register "{selected.raw_term}" as a normalized synonym when saving correction
                 </label>
 
-                <div className="mt-5 rounded-2xl bg-[#B9C8FF]/45 p-4 dark:bg-[#27335C]">
-                  <p className="flex items-center gap-1.5 text-xs font-bold text-[#242344] dark:text-[#B9C8FF]">
+                <div className="mt-5 rounded-2xl bg-[#E3EDE6]/45 p-4 dark:bg-[#21372E]">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-[#20352C] dark:text-[#EBD6A5]">
                     <FileText className="h-4 w-4" /> Traceable Source JD Excerpt
                   </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#242344] dark:text-[#F5F3FF]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#20352C] dark:text-[#F4F1E8]">
                     "{selected.source_excerpt}"
                   </p>
                 </div>

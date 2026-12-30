@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, CheckCircle2, Lock } from 'lucide-react'
+import { Briefcase, Check, CheckCircle2, Lock } from 'lucide-react'
 import { StudentShell } from '../../components/layout/StudentShell'
 import { Button } from '../../components/ui'
 import { useAuth } from '../../contexts/AuthContext'
@@ -50,8 +50,8 @@ export function CareerRolePage() {
     <StudentShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-content-primary sm:text-3xl">
-            Choose your career role 💼
+          <h1 className="font-editorial text-2xl font-semibold tracking-tight text-content-primary sm:text-3xl">
+            Choose your career role
           </h1>
           <p className="mt-1 text-sm text-content-secondary">
             Pick the IT role you want to prepare for. CareerMate currently supports the QA Engineer pathway.
@@ -59,7 +59,7 @@ export function CareerRolePage() {
         </div>
 
         {loading ? (
-          <div className="h-56 animate-pulse rounded-[20px] bg-surface-muted" />
+          <div className="h-56 animate-pulse rounded-xl bg-surface-muted" />
         ) : (
           <>
             {activeRoles.map((role) => {
@@ -67,22 +67,22 @@ export function CareerRolePage() {
               return (
                 <div
                   key={role.id}
-                  className="rounded-[22px] border-2 border-[#6542C8] bg-surface p-6 shadow-card dark:border-[#9B7AEA]"
+                  className="rounded-xl border-2 border-accent bg-surface-card p-6 shadow-card"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#C5B3FF]">
+                      <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-accent-wash text-accent-text">
                         <Briefcase className="h-5 w-5" />
                       </span>
                       <div>
-                        <h2 className="text-xl font-extrabold text-content-primary">{role.title}</h2>
-                        <p className="text-xs text-content-muted">
+                        <h2 className="text-xl font-bold text-content-primary">{role.title}</h2>
+                        <p className="tabular-nums text-xs text-content-muted">
                           {role.category_count} competency categories · {role.skill_count} tracked skills
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-[#FFF0C2] px-3 py-1 text-xs font-bold text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]">
-                      ✨ Featured · Available now
+                    <span className="rounded-md border border-[#174B3A] bg-[#E3EDE6] px-2.5 py-1 text-[11px] font-semibold text-[#20352C] dark:border-[#52452B] dark:bg-[#342C1C] dark:text-[#EBD6A5]">
+                      Available now
                     </span>
                   </div>
 
@@ -91,14 +91,14 @@ export function CareerRolePage() {
                   </p>
 
                   <div className="mt-5">
-                    <p className="text-xs font-bold text-content-primary">Relevant skill categories</p>
+                    <p className="text-xs font-semibold text-content-primary">Relevant skill categories</p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       {role.categories.map((cat) => (
                         <span
                           key={cat.id}
-                          className="rounded-full bg-[#E9DFFF]/80 px-3 py-1.5 text-xs font-semibold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]"
+                          className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-sage-wash px-2.5 py-1 text-xs font-medium text-sage-ink"
                         >
-                          ✓ {cat.name}
+                          <Check className="h-3 w-3" /> {cat.name}
                         </span>
                       ))}
                     </div>
@@ -122,21 +122,21 @@ export function CareerRolePage() {
             })}
 
             <div>
-              <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-content-muted">
+              <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-content-muted">
                 Planned Future Pathways (Architecture Ready)
               </h3>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 {plannedRoles.map((role) => (
                   <div
                     key={role.id}
-                    className="flex flex-col justify-between rounded-[18px] border border-border-subtle bg-surface/70 p-5 opacity-80 shadow-sm"
+                    className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface-secondary p-5 opacity-80"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-surface-muted text-content-muted">
+                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-surface-muted text-content-muted">
                           <Lock className="h-4 w-4" />
                         </span>
-                        <span className="rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-semibold text-content-muted">
+                        <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-content-muted">
                           Coming soon
                         </span>
                       </div>

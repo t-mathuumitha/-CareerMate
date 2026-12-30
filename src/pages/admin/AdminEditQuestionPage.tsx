@@ -207,7 +207,7 @@ export function AdminEditQuestionPage() {
                         prev.map((o, i) => ({ ...o, is_correct: i === idx }))
                       )
                     }
-                    className="h-4 w-4 accent-[#6542C8]"
+                    className="h-4 w-4 accent-[#174B3A]"
                   />
                   <span className="w-6 text-xs font-bold">{opt.option_label}</span>
                   <input
@@ -263,7 +263,7 @@ export function AdminEditQuestionPage() {
             </div>
 
             <label className="inline-flex items-center gap-2 text-xs font-semibold">
-              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-4 w-4 accent-[#6542C8]" />
+              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-4 w-4 accent-[#174B3A]" />
               Question active in assessment runner
             </label>
           </form>
@@ -271,16 +271,16 @@ export function AdminEditQuestionPage() {
           {/* Live Student Preview + Validation Checklist */}
           <div className="space-y-5 lg:col-span-5">
             <div className="rounded-[20px] border border-border-subtle bg-surface p-5 shadow-card">
-              <span className="rounded-full bg-[#E9DFFF] px-3 py-1 text-[11px] font-bold text-[#6542C8]">
+              <span className="rounded-full bg-[#E3EDE6] px-3 py-1 text-[11px] font-bold text-[#174B3A]">
                 👁️ Live Student Preview
               </span>
               {selectedSkill && (
-                <p className="mt-3 text-xs font-bold text-[#6542C8]">
+                <p className="mt-3 text-xs font-bold text-[#174B3A]">
                   {selectedSkill.category_name} · {selectedSkill.name}
                 </p>
               )}
               {questionType === 'scenario_based' && scenarioText && (
-                <div className="mt-3 rounded-xl bg-[#B9C8FF]/45 p-3 text-xs text-[#242344] dark:bg-[#27335C] dark:text-white">
+                <div className="mt-3 rounded-xl bg-[#E3EDE6]/45 p-3 text-xs text-[#20352C] dark:bg-[#21372E] text-[#174B3A]">
                   <strong>Scenario:</strong> {scenarioText}
                 </div>
               )}
@@ -293,7 +293,7 @@ export function AdminEditQuestionPage() {
                     key={opt.option_label}
                     className={`rounded-xl border px-3 py-2 text-xs ${
                       opt.is_correct
-                        ? 'border-[#6542C8] bg-[#E9DFFF]/50 font-semibold dark:bg-[#2F2957]'
+                        ? 'border-[#174B3A] bg-[#E3EDE6]/50 font-semibold dark:bg-[#21372E]'
                         : 'border-border-subtle'
                     }`}
                   >
@@ -339,8 +339,8 @@ export function AdminEditQuestionPage() {
                         key={item.label}
                         className={`flex items-center gap-1.5 font-medium ${
                           item.ok
-                            ? 'text-[#175A3E] dark:text-emerald-300'
-                            : 'text-[#7A5900] dark:text-amber-300'
+                            ? 'text-[#174B3A] dark:text-[#C7DDD0]'
+                            : 'text-[#20352C] dark:text-[#EBD6A5]'
                         }`}
                       >
                         {item.ok ? (

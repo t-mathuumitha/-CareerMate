@@ -67,9 +67,9 @@ export function InterviewSetupPanel({
     <div className="space-y-5">
       {/* Resume In-Progress Banner */}
       {inProgress && (
-        <div className="flex flex-col justify-between gap-3 rounded-[20px] border-2 border-[#6542C8]/40 bg-[#E9DFFF]/50 p-5 sm:flex-row sm:items-center dark:border-[#9B7AEA]/50 dark:bg-[#2F2957]/60">
+        <div className="flex flex-col justify-between gap-3 rounded-[20px] border-2 border-[#174B3A]/40 bg-[#E3EDE6]/50 p-5 sm:flex-row sm:items-center dark:border-[#3B574B]/50 dark:bg-[#21372E]/60">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-[#6542C8] dark:text-[#D5C7FF]">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#174B3A] dark:text-[#83A98C]">
               Unfinished Interview Found
             </p>
             <h2 className="mt-0.5 text-base font-extrabold text-content-primary">
@@ -112,7 +112,7 @@ export function InterviewSetupPanel({
                 htmlFor="mock-interview-role"
                 className="flex items-center gap-1.5 text-xs font-bold text-content-primary"
               >
-                <Briefcase className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
+                <Briefcase className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
                 Target Career Role
               </label>
               <div className="relative mt-1.5">
@@ -120,7 +120,7 @@ export function InterviewSetupPanel({
                   id="mock-interview-role"
                   value={roleId}
                   onChange={(e) => setRoleId(Number(e.target.value))}
-                  className="w-full appearance-none rounded-xl border border-border-subtle bg-surface py-2.5 pl-3.5 pr-10 text-sm font-semibold text-content-primary focus:border-[#6542C8] focus:outline-none"
+                  className="w-full appearance-none rounded-xl border border-border-subtle bg-surface py-2.5 pl-3.5 pr-10 text-sm font-semibold text-content-primary focus:border-[#174B3A] focus:outline-none"
                 >
                   {overview.available_roles.map((role) => (
                     <option key={role.id} value={role.id}>
@@ -151,7 +151,7 @@ export function InterviewSetupPanel({
                       onClick={() => setInterviewType(opt.value)}
                       className={`rounded-2xl border p-3.5 text-left transition ${
                         active
-                          ? 'border-2 border-[#6542C8] bg-[#E9DFFF]/50 dark:border-[#9B7AEA] dark:bg-[#2F2957]/60'
+                          ? 'border-2 border-[#174B3A] bg-[#E3EDE6]/50 dark:border-[#3B574B] dark:bg-[#21372E]/60'
                           : 'border-border-subtle bg-surface-muted/30 hover:border-border-strong'
                       }`}
                     >
@@ -179,7 +179,7 @@ export function InterviewSetupPanel({
                         onClick={() => setDifficulty(opt.value)}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                           active
-                            ? 'border-[#6542C8] bg-[#6542C8] text-white'
+                            ? 'border-[#174B3A] bg-[#174B3A] text-white'
                             : 'border-border-subtle bg-surface-muted/30 text-content-secondary hover:border-border-strong'
                         }`}
                       >
@@ -202,7 +202,7 @@ export function InterviewSetupPanel({
                         onClick={() => setQuestionCount(cnt)}
                         className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                           active
-                            ? 'border-[#6542C8] bg-[#6542C8] text-white'
+                            ? 'border-[#174B3A] bg-[#174B3A] text-white'
                             : 'border-border-subtle bg-surface-muted/30 text-content-secondary hover:border-border-strong'
                         }`}
                       >
@@ -223,13 +223,13 @@ export function InterviewSetupPanel({
           <div className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface-muted/35 p-4 lg:col-span-4">
             <div className="space-y-3">
               <p className="flex items-center gap-1.5 text-xs font-extrabold text-content-primary">
-                <Target className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+                <Target className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
                 Personalization Signals Used
               </p>
 
               <ul className="space-y-2.5 text-xs">
                 <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1E4637] dark:text-[#C7DDD0]" />
                   <span className="text-content-secondary">
                     <strong className="text-content-primary">Career Goal:</strong>{' '}
                     {overview.available_roles.find((r) => r.id === roleId)?.title ||
@@ -239,7 +239,7 @@ export function InterviewSetupPanel({
                 <li className="flex items-start gap-2">
                   <CheckCircle2
                     className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                      signals.has_assessment_evidence ? 'text-emerald-600' : 'text-content-muted'
+                      signals.has_assessment_evidence ? 'text-[#1E4637] dark:text-[#C7DDD0]' : 'text-content-muted'
                     }`}
                   />
                   <span className="text-content-secondary">
@@ -252,7 +252,7 @@ export function InterviewSetupPanel({
                 <li className="flex items-start gap-2">
                   <FileSearch
                     className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                      signals.has_resume_analysis ? 'text-emerald-600' : 'text-content-muted'
+                      signals.has_resume_analysis ? 'text-[#1E4637] dark:text-[#C7DDD0]' : 'text-content-muted'
                     }`}
                   />
                   <span className="text-content-secondary">
@@ -273,7 +273,7 @@ export function InterviewSetupPanel({
                     {signals.priority_gap_skills.slice(0, 4).map((sk) => (
                       <span
                         key={sk}
-                        className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[10px] font-bold text-[#5233AA] dark:bg-[#2F2957] dark:text-[#D5C7FF]"
+                        className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[10px] font-bold text-[#20352C] dark:bg-[#21372E] dark:text-[#83A98C]"
                       >
                         {sk}
                       </span>

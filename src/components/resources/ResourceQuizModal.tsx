@@ -173,16 +173,16 @@ export function ResourceQuizModal({
     ? result.attempt.mastery_level === 'mastered'
       ? {
           label: 'Mastered',
-          className: 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200',
+          className: 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]',
         }
       : result.attempt.passed
         ? {
             label: 'Passed',
-            className: 'bg-[#B9C8FF]/55 text-[#242344] dark:bg-[#27335C] dark:text-[#E9DFFF]',
+            className: 'bg-[#E3EDE6]/55 text-[#20352C] dark:bg-[#21372E] dark:text-[#EBD6A5]',
           }
         : {
             label: 'Needs Review',
-            className: 'bg-[#FFF0C2] text-[#7A5600] dark:bg-[#3D3522] dark:text-amber-200',
+            className: 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]',
           }
     : null
 
@@ -244,7 +244,7 @@ export function ResourceQuizModal({
           {/* Result Summary Banner */}
           <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface-muted p-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#6542C8] text-lg font-extrabold text-white">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#174B3A] text-lg font-extrabold text-white">
                 {Math.round(result.attempt.score_pct)}%
               </div>
               <div>
@@ -265,7 +265,7 @@ export function ResourceQuizModal({
                 </p>
               </div>
             </div>
-            <div className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-[#FFF0C2] px-3 py-1.5 text-xs font-extrabold text-[#7A5600] dark:bg-[#3D3522] dark:text-amber-200 sm:self-center">
+            <div className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-[#E3EDE6] px-3 py-1.5 text-xs font-extrabold text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5] sm:self-center">
               <Award className="h-4 w-4" />+{result.attempt.xp_awarded} XP
             </div>
           </div>
@@ -277,13 +277,13 @@ export function ResourceQuizModal({
                 key={rev.question_id}
                 className={`rounded-2xl border p-4 ${
                   rev.is_correct
-                    ? 'border-emerald-300 bg-[#D9F4E8]/45 dark:border-emerald-800 dark:bg-[#183A31]/45'
-                    : 'border-amber-300 bg-[#FFF0C2]/45 dark:border-amber-800 dark:bg-[#3D3522]/45'
+                    ? 'border-[#C2D6C8] bg-[#E3EDE6]/45 dark:border-[#345447] dark:bg-[#21372E]/45'
+                    : 'border-amber-300 bg-[#E3EDE6]/45 dark:border-amber-800 dark:bg-[#342C1C]/45'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   {rev.is_correct ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#175A3E] dark:text-emerald-300" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#174B3A] dark:text-[#C7DDD0]" />
                   ) : (
                     <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-300" />
                   )}
@@ -300,7 +300,7 @@ export function ResourceQuizModal({
                         <>
                           {' '}
                           · Correct answer:{' '}
-                          <span className="font-bold text-[#175A3E] dark:text-emerald-300">
+                          <span className="font-bold text-[#174B3A] dark:text-[#C7DDD0]">
                             {rev.correct_option_label}
                           </span>
                         </>
@@ -334,7 +334,7 @@ export function ResourceQuizModal({
                 type="button"
                 onClick={() => void handleLoadFreshSet()}
                 disabled={isBusy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-semibold text-content-primary transition hover:bg-[#E9DFFF]/50 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-[#2F2957]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-semibold text-content-primary transition hover:bg-[#E3EDE6]/50 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-[#21372E]"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 {refreshing ? 'Updating...' : 'Next Set'}
@@ -343,7 +343,7 @@ export function ResourceQuizModal({
                 type="button"
                 onClick={() => void handleGenerateAiQuestions()}
                 disabled={isBusy}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6542C8] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#5635B3] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#174B3A] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#113A2C] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-pulse' : ''}`} />
                 {generating ? 'Generating...' : 'New AI Questions'}
@@ -359,9 +359,9 @@ export function ResourceQuizModal({
                 {answeredCount} / {totalQs} answered
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#E9DFFF] dark:bg-[#2F2957]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#E3EDE6] dark:bg-[#21372E]">
               <div
-                className="h-full rounded-full bg-[#6542C8] transition-all duration-200"
+                className="h-full rounded-full bg-[#174B3A] transition-all duration-200"
                 style={{ width: `${totalQs > 0 ? (answeredCount / totalQs) * 100 : 0}%` }}
               />
             </div>
@@ -403,7 +403,7 @@ export function ResourceQuizModal({
                           key={opt.option_label}
                           className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition ${
                             selected
-                              ? 'border-[#6542C8] bg-[#E9DFFF]/70 text-[#242344] dark:border-[#9B7AEA] dark:bg-[#2F2957] dark:text-[#F5F3FF]'
+                              ? 'border-[#174B3A] bg-[#E3EDE6]/70 text-[#20352C] dark:border-[#3B574B] dark:bg-[#21372E] dark:text-[#F4F1E8]'
                               : 'border-border-subtle bg-surface-main text-content-secondary hover:bg-surface-muted'
                           }`}
                         >
@@ -413,9 +413,9 @@ export function ResourceQuizModal({
                             value={opt.option_label}
                             checked={selected}
                             onChange={() => handleSelect(q.id, opt.option_label)}
-                            className="h-4 w-4 accent-[#6542C8]"
+                            className="h-4 w-4 accent-[#174B3A]"
                           />
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface text-[11px] font-extrabold text-[#6542C8] dark:text-[#D5C7FF]">
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface text-[11px] font-extrabold text-[#174B3A] dark:text-[#83A98C]">
                             {opt.option_label}
                           </span>
                           <span className="leading-snug">{opt.option_text}</span>

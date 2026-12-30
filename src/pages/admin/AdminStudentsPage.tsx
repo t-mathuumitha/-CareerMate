@@ -70,7 +70,7 @@ export function AdminStudentsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name or email..."
-              className="min-h-[44px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[44px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs text-content-primary focus:border-[#174B3A] focus:outline-none"
             />
           </div>
         </div>
@@ -102,7 +102,7 @@ export function AdminStudentsPage() {
                         <p className="font-bold text-content-primary">
                           {s.full_name}{' '}
                           {s.is_sample_data && (
-                            <span className="ml-1 rounded-full bg-[#FFF0C2] px-2 py-0.5 text-[10px] font-bold text-[#7A5900]">
+                            <span className="ml-1 rounded-full bg-[#E3EDE6] px-2 py-0.5 text-[10px] font-bold text-[#20352C]">
                               Sample
                             </span>
                           )}
@@ -111,14 +111,14 @@ export function AdminStudentsPage() {
                       </td>
                       <td className="px-4 py-3 text-content-secondary">{s.selected_role}</td>
                       <td className="px-4 py-3 font-semibold">{s.completed_assessments}</td>
-                      <td className="px-4 py-3 font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                      <td className="px-4 py-3 font-bold text-[#174B3A] dark:text-[#83A98C]">
                         {s.xp_total} XP
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             s.is_active
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                               : 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
                           }`}
                         >

@@ -8,47 +8,45 @@ interface LogoProps {
 export function Logo({
   variant = 'light',
   badge,
-  showHeart = false,
   size = 'md',
 }: LogoProps) {
   const iconBoxClasses =
     variant === 'hero'
-      ? 'bg-white text-[#6542C8]'
+      ? 'bg-[#FFFFFF] text-[#174B3A]'
       : variant === 'dark'
-        ? 'bg-white text-[#242344]'
-        : 'bg-[#6542C8] text-white'
+        ? 'bg-[#EBD6A5] text-[#20352C]'
+        : 'bg-[#174B3A] text-[#FFFFFF] dark:bg-[#1F634C] dark:text-[#FFFFFF]'
 
   const textClass =
     variant === 'hero' || variant === 'dark'
-      ? 'text-white'
+      ? 'text-[#FFFFFF]'
       : 'text-content-primary'
 
   const boxSize =
-    size === 'lg' ? 'h-10 w-10 text-lg rounded-xl' : size === 'sm' ? 'h-7 w-7 text-xs rounded-lg' : 'h-9 w-9 text-base rounded-xl'
+    size === 'lg'
+      ? 'h-9 w-9 text-base rounded-lg'
+      : size === 'sm'
+        ? 'h-7 w-7 text-xs rounded-md'
+        : 'h-8 w-8 text-sm rounded-lg'
 
   const wordmarkSize =
     size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-base' : 'text-lg'
 
   return (
-    <div className="inline-flex flex-col gap-1.5">
-      <div className="inline-flex items-center gap-2.5">
+    <div className="inline-flex flex-col gap-1">
+      <div className="inline-flex items-center gap-2.5 whitespace-nowrap">
         <span
-          className={`inline-flex items-center justify-center font-extrabold shadow-sm ${boxSize} ${iconBoxClasses}`}
+          className={`inline-flex shrink-0 items-center justify-center font-editorial font-semibold ${boxSize} ${iconBoxClasses}`}
           aria-hidden="true"
         >
           C
         </span>
-        <span className={`font-bold tracking-tight ${wordmarkSize} ${textClass}`}>
+        <span className={`font-editorial font-semibold tracking-tight ${wordmarkSize} ${textClass}`}>
           CareerMate
         </span>
-        {showHeart && (
-          <span aria-hidden="true" className="text-base leading-none">
-            💜
-          </span>
-        )}
       </div>
       {badge && (
-        <span className="inline-flex w-fit items-center rounded-full bg-[#6542C8] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+        <span className="inline-flex w-fit items-center rounded-md bg-sage-wash px-2 py-0.5 text-[11px] font-medium text-content-secondary">
           {badge}
         </span>
       )}

@@ -16,13 +16,15 @@ export function SidebarNavItem({
   onClick,
 }: SidebarNavItemProps) {
   const baseClasses =
-    'flex min-h-[44px] w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6542C8]'
+    'flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
   const stateClasses = active
-    ? 'bg-gradient-to-r from-[#6542C8] to-[#7D5BE0] text-white shadow-sm'
+    ? darkSidebar
+      ? 'bg-[#174B3A] text-[#FFFFFF] font-semibold ring-1 ring-[#D6AD62]/35'
+      : 'bg-accent text-[#FFFFFF] font-semibold'
     : darkSidebar
-      ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-      : 'text-content-secondary hover:bg-[#E9DFFF]/50 hover:text-[#6542C8] dark:hover:bg-[#2F2957] dark:hover:text-[#D5C7FF]'
+      ? 'text-[#E3EDE6]/85 hover:bg-white/10 hover:text-[#FFFFFF]'
+      : 'text-content-secondary hover:bg-sage-wash/75 hover:text-content-primary'
 
   return (
     <button type="button" onClick={onClick} className={`${baseClasses} ${stateClasses}`}>

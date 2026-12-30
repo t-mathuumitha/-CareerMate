@@ -11,9 +11,9 @@ export function ProtectedRoute({ requiredRole }: ProtectedRouteProps) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-main p-6">
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle bg-surface px-8 py-6 shadow-card">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#E9DFFF] border-t-[#6542C8]" />
-          <p className="text-sm font-semibold text-content-secondary">Loading your CareerMate workspace...</p>
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-border-subtle bg-surface-card px-8 py-6 shadow-card">
+          <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-sage-wash border-t-accent" />
+          <p className="text-sm font-medium text-content-secondary">Loading your CareerMate workspace...</p>
         </div>
       </div>
     )

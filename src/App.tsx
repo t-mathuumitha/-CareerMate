@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './contexts/AuthContext'
+import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { DesignShowcasePage } from './pages/DesignShowcasePage'
@@ -32,15 +32,56 @@ import { ResumeAnalyzerPage } from './pages/student/ResumeAnalyzerPage'
 import { RoadmapPage } from './pages/student/RoadmapPage'
 import { SkillGapPage } from './pages/student/SkillGapPage'
 import { ProtectedRoute } from './routes/ProtectedRoute'
+import type { UserDTO } from './types/api'
+
+function getAuthenticatedHome(user: UserDTO): string {
+  if (user.role === 'admin') {
+    return '/admin'
+  }
+  if (
+    user.profile &&
+    !user.profile.onboarding_completed &&
+    !user.profile.selected_career_role_id
+  ) {
+    return '/onboarding'
+  }
+  return '/dashboard'
+}
+
+function EntryAuthLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-surface-main p-6">
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-border-subtle bg-surface-card px-8 py-6 shadow-card">
+        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-sage-wash border-t-accent" />
+        <p className="text-sm font-medium text-content-primary">Loading your CareerMate workspace...</p>
+      </div>
+    </div>
+  )
+}
+
+function EntryLoginRoute() {
+  const { user, loading } = useAuth()
+  if (loading) return <EntryAuthLoading />
+  if (user) return <Navigate to={getAuthenticatedHome(user)} replace />
+  return <LoginPage />
+}
+
+function AdminLoginRoute() {
+  const { user, loading } = useAuth()
+  if (loading) return <EntryAuthLoading />
+  if (user) return <Navigate to={getAuthenticatedHome(user)} replace />
+  return <AdminLoginPage />
+}
 
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public & Auth Routes */}
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      {/* Public & Auth Routes — Login is the default entry page at / */}
+      <Route path="/" element={<EntryLoginRoute />} />
+      <Route path="/login" element={<EntryLoginRoute />} />
+      <Route path="/home" element={<LandingPage />} />
       <Route path="/register" element={<RegisterPage />} />
-      <Route path="/admin/login" element={<AdminLoginPage />} />
+      <Route path="/admin/login" element={<AdminLoginRoute />} />
       <Route path="/design-system" element={<DesignShowcasePage />} />
 
       {/* Protected Student Routes */}

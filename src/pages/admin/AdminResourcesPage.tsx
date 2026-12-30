@@ -160,7 +160,7 @@ export function AdminResourcesPage() {
               onClick={() => setStatusFilter(tab)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
                 statusFilter === tab
-                  ? 'bg-[#6542C8] text-white'
+                  ? 'bg-[#174B3A] text-white'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:bg-surface-muted'
               }`}
             >
@@ -188,16 +188,16 @@ export function AdminResourcesPage() {
                   return (
                     <tr key={res.id} className="hover:bg-surface-muted/30">
                       <td className="px-4 py-3 font-bold text-content-primary">{res.title}</td>
-                      <td className="px-4 py-3 text-[#6542C8] dark:text-[#B49BFF]">{res.skill_name}</td>
+                      <td className="px-4 py-3 text-[#174B3A] dark:text-[#83A98C]">{res.skill_name}</td>
                       <td className="px-4 py-3 text-content-secondary">{res.provider}</td>
                       <td className="px-4 py-3 capitalize">{res.resource_type.replace('_', ' ')}</td>
                       <td className="px-4 py-3">
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
                             res.availability_status === 'available'
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                               : res.availability_status === 'broken_link'
-                                ? 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+                                ? 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                                 : 'bg-surface-muted text-content-muted'
                           }`}
                         >
@@ -212,7 +212,7 @@ export function AdminResourcesPage() {
                               target="_blank"
                               rel="noopener noreferrer"
                               aria-label={`Open ${res.title}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#6542C8] hover:bg-[#E9DFFF]/50 dark:text-[#B49BFF]"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#174B3A] hover:bg-[#E3EDE6]/50 dark:text-[#83A98C]"
                             >
                               <ExternalLink className="h-4 w-4" />
                             </a>

@@ -3,21 +3,39 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
 
-  --color-bloom-purple: #6542C8;
-  --color-bloom-purple-hover: #5635B3;
-  --color-bloom-secondary: #9B7AEA;
-  --color-bloom-lavender: #E9DFFF;
-  --color-bloom-blue: #B9C8FF;
-  --color-bloom-yellow: #FFF0C2;
-  --color-bloom-main: #F8F6FF;
-  --color-bloom-mint: #D9F4E8;
-  --color-bloom-dark: #242344;
+  /* Official Emerald Growth 60-30-10 Tokens */
+  --color-alabaster: #F4F1E8;
+  --color-emerald-deep: #174B3A;
+  --color-emerald-soft: #83A98C;
+  --color-forest-dark: #20352C;
+  --color-gold-pale: #EBD6A5;
+  --color-gold-warm: #D6AD62;
 
+  /* Legacy alias tokens mapped cleanly to Emerald Growth so zero old burgundy leaks */
+  --color-cream-primary: #F4F1E8;
+  --color-cream-secondary: #EFEBE0;
+  --color-cream-card: #FFFFFF;
+  --color-cream-border: #E0DCD0;
+
+  --color-sage-light: #E3EDE6;
+  --color-sage-primary: #83A98C;
+  --color-sage-dark: #1E4637;
+  --color-sage-charcoal: #20352C;
+
+  --color-burgundy-500: var(--cm-brand-band);
+  --color-burgundy-primary: #174B3A;
+  --color-burgundy-dark: #113A2C;
+  --color-burgundy-light: #83A98C;
+
+  /* Semantic Surface & Content Aliases */
   --color-surface: var(--cm-bg-surface);
   --color-surface-main: var(--cm-bg-main);
+  --color-surface-secondary: var(--cm-bg-secondary);
   --color-surface-elevated: var(--cm-bg-elevated);
   --color-surface-muted: var(--cm-bg-muted);
+  --color-surface-card: var(--cm-bg-surface);
   --color-surface-sidebar: var(--cm-bg-sidebar);
   --color-surface-admin-sidebar: var(--cm-bg-admin-sidebar);
 
@@ -28,7 +46,22 @@
   --color-border-subtle: var(--cm-border-subtle);
   --color-border-strong: var(--cm-border-strong);
 
-  --radius-card: 16px;
+  --color-accent: var(--cm-primary);
+  --color-accent-hover: var(--cm-primary-hover);
+  --color-accent-light: var(--cm-primary-light);
+  --color-accent-text: var(--cm-accent-text);
+  --color-accent-wash: var(--cm-accent-wash);
+
+  --color-sage: var(--cm-sage);
+  --color-sage-wash: var(--cm-sage-wash);
+  --color-sage-ink: var(--cm-sage-ink);
+
+  --color-gold: var(--cm-amber);
+  --color-gold-wash: var(--cm-amber-wash);
+  --color-gold-ink: var(--cm-amber-ink);
+
+  --radius-card: 12px;
+  --radius-control: 8px;
   --radius-pill: 9999px;
 
   --shadow-card: var(--cm-shadow-card);
@@ -36,52 +69,88 @@
 }
 
 :root {
-  /* Purple Bloom — Light Mode (Figma Page 01 & Page 02 exact palette) */
-  --cm-bg-main: #f8f6ff;
+  /* Emerald Growth — Light Mode (60% Alabaster / 30% Deep Emerald / 10% Warm Gold) */
+  --cm-bg-main: #f4f1e8;
+  --cm-bg-secondary: #efebe0;
   --cm-bg-surface: #ffffff;
   --cm-bg-elevated: #ffffff;
-  --cm-bg-muted: #f2edff;
-  --cm-bg-sidebar: #ffffff;
-  --cm-bg-admin-sidebar: #242344;
-  --cm-primary: #6542c8;
-  --cm-primary-hover: #5635b3;
-  --cm-secondary: #9b7aea;
-  --cm-lavender: #e9dfff;
-  --cm-soft-blue: #b9c8ff;
-  --cm-warm-yellow: #fff0c2;
-  --cm-mint-green: #d9f4e8;
-  --cm-text-primary: #242344;
-  --cm-text-secondary: #4e4c73;
-  --cm-text-muted: #6f6d91;
-  --cm-border-subtle: rgba(101, 66, 200, 0.14);
-  --cm-border-strong: rgba(101, 66, 200, 0.34);
-  --cm-shadow-card: 0 4px 20px -4px rgba(36, 35, 68, 0.06), 0 1px 4px rgba(101, 66, 200, 0.05);
-  --cm-shadow-float: 0 14px 36px -8px rgba(36, 35, 68, 0.16);
+  --cm-bg-muted: #eae6da;
+  --cm-bg-sidebar: #f9f7f1;
+  --cm-bg-admin-sidebar: #20352c;
+
+  --cm-primary: #174b3a;
+  --cm-primary-hover: #113a2c;
+  --cm-primary-light: #83a98c;
+  --cm-accent-text: #174b3a;
+  --cm-brand-band: #174b3a;
+  --cm-accent-wash: #e3ede6;
+  --cm-burgundy-wash: #e3ede6;
+
+  --cm-sage: #83a98c;
+  --cm-sage-wash: #e3ede6;
+  --cm-sage-ink: #1e4637;
+
+  --cm-amber: #d6ad62;
+  --cm-amber-wash: #f7eed7;
+  --cm-amber-ink: #6c4e12;
+
+  --cm-warm-yellow: #f7eed7;
+  --cm-mint-green: #e3ede6;
+  --cm-soft-blue: #e7efe9;
+  --cm-lavender: #e3ede6;
+
+  --cm-text-primary: #20352c;
+  --cm-text-secondary: #3e554b;
+  --cm-text-muted: #5b7067;
+
+  --cm-border-subtle: #e0dcd0;
+  --cm-border-strong: #c8c2b3;
+
+  --cm-shadow-card: 0 1px 2px rgba(32, 53, 44, 0.04), 0 4px 16px -6px rgba(32, 53, 44, 0.07);
+  --cm-shadow-float: 0 12px 32px -8px rgba(23, 75, 58, 0.16), 0 2px 6px rgba(32, 53, 44, 0.06);
 }
 
 html.dark,
 [data-theme='dark'] {
-  /* Purple Bloom — Dark Mode (indigo-anchored surfaces, accessible contrast) */
-  --cm-bg-main: #131226;
-  --cm-bg-surface: #1d1b38;
-  --cm-bg-elevated: #252346;
-  --cm-bg-muted: #2b2852;
-  --cm-bg-sidebar: #181630;
-  --cm-bg-admin-sidebar: #141227;
-  --cm-primary: #7c5ce0;
-  --cm-primary-hover: #6d4cd6;
-  --cm-secondary: #b49bff;
-  --cm-lavender: #2f2957;
-  --cm-soft-blue: #27335c;
-  --cm-warm-yellow: #3d3522;
-  --cm-mint-green: #183a31;
-  --cm-text-primary: #f5f3ff;
-  --cm-text-secondary: #d4d0ec;
-  --cm-text-muted: #a19cc4;
-  --cm-border-subtle: rgba(155, 122, 234, 0.2);
-  --cm-border-strong: rgba(155, 122, 234, 0.45);
-  --cm-shadow-card: 0 6px 24px -4px rgba(6, 5, 18, 0.45), 0 1px 3px rgba(0, 0, 0, 0.25);
-  --cm-shadow-float: 0 16px 40px -8px rgba(4, 3, 14, 0.65);
+  /* Emerald Growth — Dark Mode (Dark Forest / Deep Emerald / Soft Emerald / Pale Gold) */
+  --cm-bg-main: #101b16;
+  --cm-bg-secondary: #15241e;
+  --cm-bg-surface: #192a23;
+  --cm-bg-elevated: #20352c;
+  --cm-bg-muted: #1d2f27;
+  --cm-bg-sidebar: #13201b;
+  --cm-bg-admin-sidebar: #0d1713;
+
+  --cm-primary: #1f634c;
+  --cm-primary-hover: #28785d;
+  --cm-primary-light: #83a98c;
+  --cm-accent-text: #83a98c;
+  --cm-brand-band: #174b3a;
+  --cm-accent-wash: #21372e;
+  --cm-burgundy-wash: #21372e;
+
+  --cm-sage: #83a98c;
+  --cm-sage-wash: #21372e;
+  --cm-sage-ink: #c7ddd0;
+
+  --cm-amber: #d6ad62;
+  --cm-amber-wash: #342c1c;
+  --cm-amber-ink: #ebd6a5;
+
+  --cm-warm-yellow: #342c1c;
+  --cm-mint-green: #21372e;
+  --cm-soft-blue: #1e322a;
+  --cm-lavender: #21372e;
+
+  --cm-text-primary: #f4f1e8;
+  --cm-text-secondary: #cfd8d1;
+  --cm-text-muted: #9bae9f;
+
+  --cm-border-subtle: #283e35;
+  --cm-border-strong: #3b574b;
+
+  --cm-shadow-card: 0 2px 12px -4px rgba(6, 13, 10, 0.52), 0 1px 2px rgba(6, 13, 10, 0.34);
+  --cm-shadow-float: 0 16px 36px -8px rgba(6, 13, 10, 0.68);
 }
 
 @layer base {
@@ -97,4 +166,17 @@ html.dark,
     overflow-x: clip;
     transition: background-color 180ms ease, color 180ms ease;
   }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+.font-editorial {
+  font-family: 'Fraunces', Georgia, Cambria, 'Times New Roman', serif;
+  font-optical-sizing: auto;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

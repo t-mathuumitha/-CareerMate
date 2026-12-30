@@ -42,10 +42,10 @@ export function InterviewReportPanel({
       <div className="flex flex-col justify-between gap-4 rounded-[20px] border border-border-subtle bg-surface p-5 shadow-card sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[#D9F4E8] px-2.5 py-0.5 text-[11px] font-bold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200">
+            <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]">
               Interview Completed
             </span>
-            <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[11px] font-bold capitalize text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+            <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold capitalize text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
               {session.interview_type} · {session.difficulty}
             </span>
           </div>
@@ -119,7 +119,7 @@ export function InterviewReportPanel({
       <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card sm:p-5">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+            <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
               <Info className="h-4 w-4" />
             </span>
             <div>
@@ -164,7 +164,7 @@ export function InterviewReportPanel({
           <button
             type="button"
             onClick={() => setShowMethodology((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#174B3A] hover:underline dark:text-[#83A98C]"
             aria-expanded={showMethodology}
           >
             {showMethodology ? (
@@ -220,15 +220,15 @@ export function InterviewReportPanel({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
           <h3 className="flex items-center gap-2 text-sm font-extrabold text-content-primary">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Key Strengths
+            <CheckCircle2 className="h-4 w-4 text-[#1E4637] dark:text-[#C7DDD0]" /> Key Strengths
           </h3>
           <ul className="mt-3 space-y-2 text-xs">
             {report.key_strengths.map((s, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-2 rounded-xl bg-[#D9F4E8]/55 px-3 py-2 text-[#175A3E] dark:bg-[#183A31]/70 dark:text-emerald-200"
+                className="flex items-start gap-2 rounded-xl bg-[#E3EDE6]/55 px-3 py-2 text-[#174B3A] dark:bg-[#21372E]/70 dark:text-[#C7DDD0]"
               >
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A] dark:bg-[#83A98C]" />
                 <span>{s}</span>
               </li>
             ))}
@@ -243,7 +243,7 @@ export function InterviewReportPanel({
             {report.areas_requiring_improvement.map((s, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-2 rounded-xl bg-[#FFF0C2]/70 px-3 py-2 text-[#7A5900] dark:bg-[#3D3522]/80 dark:text-[#FFF0C2]"
+                className="flex items-start gap-2 rounded-xl bg-[#E3EDE6]/70 px-3 py-2 text-[#20352C] dark:bg-[#342C1C]/80 dark:text-[#EBD6A5]"
               >
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
                 <span>{s}</span>
@@ -262,7 +262,7 @@ export function InterviewReportPanel({
               report.skills_demonstrated.map((sk) => (
                 <span
                   key={sk.skill_id}
-                  className="rounded-full bg-[#D9F4E8] px-3 py-1 text-xs font-bold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200"
+                  className="rounded-full bg-[#E3EDE6] px-3 py-1 text-xs font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]"
                 >
                   {sk.skill_name} ({sk.average_score_pct.toFixed(0)}%)
                 </span>
@@ -284,7 +284,7 @@ export function InterviewReportPanel({
               report.skills_needing_development.map((sk) => (
                 <span
                   key={sk.skill_id}
-                  className="rounded-full bg-[#FFF0C2] px-3 py-1 text-xs font-bold text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]"
+                  className="rounded-full bg-[#E3EDE6] px-3 py-1 text-xs font-bold text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]"
                 >
                   {sk.skill_name} ({sk.average_score_pct.toFixed(0)}%)
                 </span>
@@ -305,7 +305,7 @@ export function InterviewReportPanel({
           <ul className="mt-3 space-y-1.5 text-xs text-content-secondary">
             {report.recommended_practice_topics.map((t, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6542C8]" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A]" />
                 <span>{t}</span>
               </li>
             ))}
@@ -317,7 +317,7 @@ export function InterviewReportPanel({
           <ul className="mt-3 space-y-1.5 text-xs text-content-secondary">
             {report.actionable_next_steps.map((t, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6542C8]" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A]" />
                 <span>{t}</span>
               </li>
             ))}
@@ -360,9 +360,9 @@ export function InterviewReportPanel({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         item.interview_status === 'demonstrated'
-                          ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                          ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                           : item.interview_status === 'developing'
-                            ? 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]'
+                            ? 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]'
                             : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
                       }`}
                     >
@@ -375,7 +375,7 @@ export function InterviewReportPanel({
                   <button
                     type="button"
                     onClick={() => navigate(`/roadmap?stage=${item.roadmap_activity_id}`)}
-                    className="mt-2.5 inline-flex items-center gap-1 self-start text-[11px] font-bold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                    className="mt-2.5 inline-flex items-center gap-1 self-start text-[11px] font-bold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                   >
                     Go to Stage {item.roadmap_stage_order} <ArrowRight className="h-3 w-3" />
                   </button>
@@ -408,11 +408,11 @@ export function InterviewReportPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                        <span className="text-[11px] font-bold text-[#174B3A] dark:text-[#83A98C]">
                           Q{q.question_order}
                         </span>
                         {q.is_follow_up && (
-                          <span className="rounded-full bg-[#B9C8FF]/60 px-2 py-0.5 text-[10px] font-bold text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]">
+                          <span className="rounded-full bg-[#E3EDE6]/60 px-2 py-0.5 text-[10px] font-bold text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]">
                             Follow-Up
                           </span>
                         )}
@@ -425,7 +425,7 @@ export function InterviewReportPanel({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-xs font-extrabold text-[#5233AA] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                      <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-xs font-extrabold text-[#20352C] dark:bg-[#21372E] dark:text-[#83A98C]">
                         {(q.question_score ?? 0).toFixed(1)}/10
                       </span>
                       {isOpen ? (

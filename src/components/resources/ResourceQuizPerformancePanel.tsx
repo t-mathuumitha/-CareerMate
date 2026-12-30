@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { useTheme } from '../../contexts/ThemeContext'
 import type { ResourceQuizPerformanceDTO } from '../../types/api'
 
 interface ResourceQuizPerformancePanelProps {
@@ -21,6 +22,8 @@ export function ResourceQuizPerformancePanel({
   performance,
   onRetakeByResourceId,
 }: ResourceQuizPerformancePanelProps) {
+  const { theme } = useTheme()
+  const isDark = theme === 'dark'
   if (!performance) return null
 
   const hasAttempts = performance.total_attempts_count > 0
@@ -40,7 +43,7 @@ export function ResourceQuizPerformancePanel({
           </p>
         </div>
         {performance.resources_mastered_count > 0 && (
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#D9F4E8] px-3 py-1 text-xs font-bold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#E3EDE6] px-3 py-1 text-xs font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]">
             <Award className="h-3.5 w-3.5" />
             {performance.resources_mastered_count} Mastered (≥80%)
           </span>
@@ -51,10 +54,10 @@ export function ResourceQuizPerformancePanel({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-border-subtle bg-surface-muted p-3.5">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-content-muted">
-            <BookOpenCheck className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
+            <BookOpenCheck className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
             Resources Studied
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#6542C8] dark:text-[#B49BFF]">
+          <p className="mt-1.5 text-2xl font-extrabold text-[#174B3A] dark:text-[#83A98C]">
             {performance.resources_visited_count}{' '}
             <span className="text-xs font-semibold text-content-muted">
               / {performance.total_resources}
@@ -64,10 +67,10 @@ export function ResourceQuizPerformancePanel({
 
         <div className="rounded-2xl border border-border-subtle bg-surface-muted p-3.5">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-content-muted">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#175A3E] dark:text-emerald-300" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#C7DDD0]" />
             Quizzes Passed
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#175A3E] dark:text-emerald-300">
+          <p className="mt-1.5 text-2xl font-extrabold text-[#174B3A] dark:text-[#C7DDD0]">
             {performance.quizzes_passed_count}{' '}
             <span className="text-xs font-semibold text-content-muted">
               / {performance.resources_quizzed_count} tried
@@ -77,7 +80,7 @@ export function ResourceQuizPerformancePanel({
 
         <div className="rounded-2xl border border-border-subtle bg-surface-muted p-3.5">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-content-muted">
-            <TrendingUp className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
+            <TrendingUp className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
             Avg Best Quiz Score
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-content-primary">
@@ -89,10 +92,10 @@ export function ResourceQuizPerformancePanel({
 
         <div className="rounded-2xl border border-border-subtle bg-surface-muted p-3.5">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-content-muted">
-            <Award className="h-3.5 w-3.5 text-[#7A5600] dark:text-amber-300" />
+            <Award className="h-3.5 w-3.5 text-[#20352C] dark:text-[#EBD6A5]" />
             Quiz XP Earned
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#7A5600] dark:text-amber-300">
+          <p className="mt-1.5 text-2xl font-extrabold text-[#20352C] dark:text-[#EBD6A5]">
             +{performance.total_quiz_xp}
           </p>
         </div>
@@ -111,15 +114,15 @@ export function ResourceQuizPerformancePanel({
                   data={performance.chart_data}
                   margin={{ top: 8, right: 8, left: -20, bottom: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(101,66,200,0.12)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(131,169,140,0.32)" />
                   <XAxis
                     dataKey="short_name"
-                    tick={{ fontSize: 10, fill: '#6f6d91' }}
+                    tick={{ fontSize: 10, fill: isDark ? '#9BAE9F' : '#5B7067' }}
                     interval={0}
                   />
                   <YAxis
                     domain={[0, 100]}
-                    tick={{ fontSize: 10, fill: '#6f6d91' }}
+                    tick={{ fontSize: 10, fill: isDark ? '#9BAE9F' : '#5B7067' }}
                     unit="%"
                   />
                   <Tooltip
@@ -128,22 +131,20 @@ export function ResourceQuizPerformancePanel({
                       payload?.[0]?.payload?.resource_title ?? ''
                     }
                     contentStyle={{
-                      borderRadius: '12px',
-                      border: '1px solid rgba(101,66,200,0.2)',
+                      borderRadius: '10px',
+                      border: isDark ? '1px solid #3B574B' : '1px solid #E0DCD0',
+                      backgroundColor: isDark ? '#20352C' : '#FFFFFF',
+                      color: isDark ? '#F4F1E8' : '#20352C',
                       fontSize: '12px',
                     }}
                   />
-                  <ReferenceLine y={60} stroke="#6542C8" strokeDasharray="4 4" />
+                  <ReferenceLine y={60} stroke={isDark ? '#83A98C' : '#174B3A'} strokeDasharray="4 4" />
                   <Bar dataKey="best_score_pct" radius={[8, 8, 0, 0]} maxBarSize={42}>
                     {performance.chart_data.map((entry) => (
                       <Cell
                         key={`bar-${entry.resource_id}`}
                         fill={
-                          entry.best_score_pct >= 80
-                            ? '#1E9E6B'
-                            : entry.passed
-                              ? '#6542C8'
-                              : '#D99100'
+                          entry.best_score_pct >= 80 ? '#174B3A' : entry.passed ? '#174B3A' : '#D6AD62'
                         }
                       />
                     ))}
@@ -189,7 +190,7 @@ export function ResourceQuizPerformancePanel({
                             <span
                               className={`ml-1 text-[10px] font-bold ${
                                 att.improvement_delta > 0
-                                  ? 'text-[#175A3E] dark:text-emerald-300'
+                                  ? 'text-[#174B3A] dark:text-[#C7DDD0]'
                                   : 'text-red-600 dark:text-red-300'
                               }`}
                             >
@@ -202,10 +203,10 @@ export function ResourceQuizPerformancePanel({
                         <span
                           className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             att.mastery_level === 'mastered'
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                               : att.passed
-                                ? 'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
-                                : 'bg-[#FFF0C2] text-[#7A5600] dark:bg-[#3D3522] dark:text-amber-200'
+                                ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]'
+                                : 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                           }`}
                         >
                           {att.mastery_level === 'mastered'
@@ -220,7 +221,7 @@ export function ResourceQuizPerformancePanel({
                           type="button"
                           onClick={() => onRetakeByResourceId(att.resource_id)}
                           aria-label={`Retake quiz for ${att.resource_title}`}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#6542C8] hover:bg-[#E9DFFF]/60 dark:text-[#D5C7FF] dark:hover:bg-[#2F2957]"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#174B3A] hover:bg-[#E3EDE6]/60 dark:text-[#83A98C] dark:hover:bg-[#21372E]"
                         >
                           <RotateCcw className="h-3 w-3" /> Retake
                         </button>
@@ -235,7 +236,7 @@ export function ResourceQuizPerformancePanel({
       ) : (
         <div className="rounded-2xl border border-dashed border-border-strong bg-surface-main p-4 text-center text-xs text-content-secondary">
           Click <span className="font-bold text-content-primary">Visit Resource</span> on any card below to study, then hit{' '}
-          <span className="font-bold text-[#6542C8] dark:text-[#D5C7FF]">Take Quiz</span> to verify your understanding and track your score chart here!
+          <span className="font-bold text-[#174B3A] dark:text-[#83A98C]">Take Quiz</span> to verify your understanding and track your score chart here!
         </div>
       )}
     </section>

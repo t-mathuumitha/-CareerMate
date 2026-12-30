@@ -59,7 +59,7 @@ export function AssessmentRunnerPage() {
   if (loading || !session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-main p-6">
-        <div className="h-64 w-full max-w-2xl animate-pulse rounded-[22px] bg-surface-muted" />
+        <div className="h-64 w-full max-w-2xl animate-pulse rounded-xl bg-surface-muted" />
       </div>
     )
   }
@@ -119,7 +119,7 @@ export function AssessmentRunnerPage() {
 
   return (
     <div className="min-h-screen bg-surface-main text-content-primary">
-      {/* Distraction-free Focus Header (Figma Page 05 & Page 11) */}
+      {/* Distraction-free Focus Header */}
       <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface-sidebar/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <Button
@@ -138,8 +138,8 @@ export function AssessmentRunnerPage() {
           </p>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-semibold text-content-secondary">
-              <Clock className="h-3.5 w-3.5" /> {formatTimer(elapsedSeconds)}
+            <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface-card px-2.5 py-1 tabular-nums text-xs font-semibold text-content-secondary">
+              <Clock className="h-3.5 w-3.5 text-sage-ink" /> {formatTimer(elapsedSeconds)}
             </span>
             <ThemeToggle />
           </div>
@@ -149,8 +149,8 @@ export function AssessmentRunnerPage() {
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
         {/* Progress Indicator */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-[#6542C8] dark:text-[#B49BFF]">
+          <div className="flex items-center justify-between tabular-nums text-xs font-semibold">
+            <span className="text-accent-text">
               Question {currentIdx + 1} of {questions.length}
             </span>
             <span className="text-content-muted">
@@ -160,7 +160,7 @@ export function AssessmentRunnerPage() {
           <ProgressBar value={pct} ariaLabel="Assessment progress" />
         </div>
 
-        {/* Compact Question Navigator Pills */}
+        {/* Compact Question Navigator */}
         <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Question Navigation">
           {questions.map((q, idx) => {
             const isCurrent = idx === currentIdx
@@ -171,12 +171,12 @@ export function AssessmentRunnerPage() {
                 type="button"
                 onClick={() => setCurrentIdx(idx)}
                 aria-label={`Jump to question ${idx + 1}`}
-                className={`h-8 min-w-[32px] rounded-lg px-2 text-xs font-bold transition ${
+                className={`h-8 min-w-[32px] rounded-md px-2 tabular-nums text-xs font-semibold transition ${
                   isCurrent
-                    ? 'bg-[#6542C8] text-white'
+                    ? 'bg-accent text-[#FFFFFF]'
                     : isAnswered
-                      ? 'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
-                      : 'border border-border-subtle bg-surface text-content-muted hover:bg-surface-muted'
+                      ? 'border border-[#83A98C] bg-sage-wash text-sage-ink'
+                      : 'border border-border-subtle bg-surface-card text-content-muted hover:bg-surface-muted'
                 }`}
               >
                 {idx + 1}
@@ -185,21 +185,21 @@ export function AssessmentRunnerPage() {
           })}
         </div>
 
-        {/* Question Card (Figma Page 05) */}
+        {/* Question Card */}
         {currentQ && (
-          <div className="mt-5 rounded-[22px] border border-border-subtle bg-surface p-5 shadow-card sm:p-7">
+          <div className="mt-5 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-card sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E9DFFF] px-3 py-1 text-xs font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="inline-flex items-center rounded-md border border-border-subtle bg-sage-wash px-2.5 py-1 text-xs font-semibold text-sage-ink">
                 {currentQ.category_name} · {currentQ.skill_name}
               </span>
-              <span className="rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-semibold capitalize text-content-muted">
+              <span className="rounded-md bg-surface-muted px-2.5 py-1 text-[11px] font-medium capitalize text-content-secondary">
                 {currentQ.competency_level}
               </span>
             </div>
 
             {currentQ.scenario_text && (
-              <div className="mt-4 rounded-2xl bg-[#B9C8FF]/45 p-4 text-sm text-[#242344] dark:bg-[#27335C] dark:text-[#F5F3FF]">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#4E4C73] dark:text-[#B9C8FF]">
+              <div className="mt-4 rounded-lg border border-border-subtle bg-surface-secondary p-4 text-sm text-content-primary">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-sage-ink">
                   Scenario
                 </p>
                 <p className="mt-1 leading-relaxed">{currentQ.scenario_text}</p>
@@ -210,7 +210,7 @@ export function AssessmentRunnerPage() {
               {currentQ.question_text}
             </h1>
 
-            <div className="mt-5 space-y-3">
+            <div className="mt-5 space-y-2.5">
               {currentQ.options.map((opt) => {
                 const chosen = selectedMap[currentQ.id] === opt.id
                 return (
@@ -218,16 +218,16 @@ export function AssessmentRunnerPage() {
                     key={opt.id}
                     type="button"
                     onClick={() => void handleSelectOption(opt.id)}
-                    className={`flex min-h-[52px] w-full items-center gap-3.5 rounded-2xl border px-4 py-3 text-left text-sm transition ${
+                    className={`flex min-h-[52px] w-full items-center gap-3.5 rounded-lg border px-4 py-3 text-left text-sm transition ${
                       chosen
-                        ? 'border-[#6542C8] bg-[#E9DFFF]/75 font-semibold text-[#242344] ring-1 ring-[#6542C8] dark:border-[#9B7AEA] dark:bg-[#2F2957] dark:text-white'
-                        : 'border-border-subtle bg-surface text-content-primary hover:border-border-strong hover:bg-surface-muted/50'
+                        ? 'border-accent bg-accent-wash/80 font-semibold text-content-primary ring-1 ring-accent'
+                        : 'border-border-subtle bg-surface-card text-content-primary hover:border-border-strong hover:bg-surface-secondary'
                     }`}
                   >
                     <span
-                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
+                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
                         chosen
-                          ? 'bg-[#6542C8] text-white dark:bg-[#9B7AEA] dark:text-[#131226]'
+                          ? 'bg-accent text-[#FFFFFF]'
                           : 'bg-surface-muted text-content-secondary'
                       }`}
                     >
@@ -239,7 +239,7 @@ export function AssessmentRunnerPage() {
               })}
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
               <Button
                 variant="secondary"
                 disabled={currentIdx === 0}
@@ -273,7 +273,7 @@ export function AssessmentRunnerPage() {
         )}
       </main>
 
-      {/* Exit Assessment Confirmation Modal (Figma Page 05) */}
+      {/* Exit Assessment Confirmation Modal */}
       <Modal
         isOpen={exitOpen}
         onClose={() => setExitOpen(false)}

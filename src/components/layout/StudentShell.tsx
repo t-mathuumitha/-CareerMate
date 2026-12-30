@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Compass,
   FileSearch,
+  Flame,
   LayoutDashboard,
   LogOut,
   Map,
@@ -20,6 +21,7 @@ import {
   Settings,
   User,
   X,
+  Zap,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { Logo, SidebarNavItem, ThemeToggle } from '../ui'
@@ -94,14 +96,14 @@ export function StudentShell({ children }: StudentShellProps) {
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close navigation menu"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-content-muted hover:bg-surface-muted lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-content-muted hover:bg-surface-muted lg:hidden"
             >
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
 
-        <nav aria-label={isDrawer ? 'Mobile Drawer Navigation' : 'Primary Sidebar'} className="mt-6 flex flex-col gap-1">
+        <nav aria-label={isDrawer ? 'Mobile Drawer Navigation' : 'Primary Sidebar'} className="mt-6 flex flex-col gap-0.5">
           {STUDENT_NAV.map((item) => (
             <SidebarNavItem
               key={item.path}
@@ -114,16 +116,20 @@ export function StudentShell({ children }: StudentShellProps) {
         </nav>
       </div>
 
-      <div className="mt-6 rounded-[16px] border border-border-subtle bg-[#E9DFFF] p-3.5 text-xs dark:bg-[#2F2957]">
-        <div className="font-bold text-[#6542C8] dark:text-[#D5C7FF]">
-          ⚡ {xpTotal.toLocaleString()} XP
+      <div className="mt-6 rounded-xl border border-border-subtle bg-sage-wash/70 p-3.5 text-xs dark:bg-sage-wash">
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-accent-text tabular-nums">
+            <Zap className="h-3.5 w-3.5" />
+            {xpTotal.toLocaleString()} XP
+          </span>
+          <span className="inline-flex items-center gap-1 font-medium text-content-primary tabular-nums">
+            <Flame className="h-3.5 w-3.5 text-sage-ink" />
+            {streak}d streak
+          </span>
         </div>
-        <div className="mt-1 font-semibold text-[#242344] dark:text-[#F5F3FF]">
-          🔥 {streak}-day streak
-        </div>
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#4E4C73] dark:text-[#C9C5E3]">
-          <Award className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
-          <span>Level {level} · {profile?.selected_career_role_title || 'Choose Role'}</span>
+        <div className="mt-2 flex items-center gap-1.5 border-t border-border-subtle/80 pt-2 text-[11px] text-content-secondary">
+          <Award className="h-3.5 w-3.5 shrink-0 text-sage-ink" />
+          <span className="truncate">Level {level} · {profile?.selected_career_role_title || 'Choose Role'}</span>
         </div>
       </div>
     </div>
@@ -132,20 +138,20 @@ export function StudentShell({ children }: StudentShellProps) {
   return (
     <div className="min-h-screen bg-surface-main text-content-primary">
       <div className="mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="hidden w-[250px] shrink-0 border-r border-border-subtle bg-surface-sidebar lg:block">
+        <aside className="hidden w-[252px] shrink-0 border-r border-border-subtle bg-surface-sidebar lg:block">
           <div className="sticky top-0 h-screen overflow-y-auto">{renderSidebar(false)}</div>
         </aside>
 
         {drawerOpen && (
           <div className="fixed inset-0 z-40 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-[#242344]/50 backdrop-blur-sm"
+              className="fixed inset-0 bg-[#101B16]/55 backdrop-blur-[2px]"
               onClick={() => setDrawerOpen(false)}
               aria-hidden="true"
             />
             <aside
               aria-label="Mobile Navigation Drawer"
-              className="relative z-50 h-full w-[270px] max-w-[82vw] overflow-y-auto border-r border-border-subtle bg-surface-sidebar shadow-float"
+              className="relative z-50 h-full w-[272px] max-w-[82vw] overflow-y-auto border-r border-border-subtle bg-surface-sidebar shadow-float"
             >
               {renderSidebar(true)}
             </aside>
@@ -153,21 +159,21 @@ export function StudentShell({ children }: StudentShellProps) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-sidebar/95 px-3 py-3 backdrop-blur-sm sm:gap-3 sm:px-6">
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-sidebar/95 px-3 py-2.5 backdrop-blur-sm sm:gap-3 sm:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface text-content-primary hover:bg-surface-muted lg:hidden"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-content-primary hover:bg-surface-muted lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div className="shrink-0 lg:hidden">
                 <Logo size="sm" />
               </div>
-              <p className="hidden truncate text-sm font-semibold text-content-primary md:block">
-                Welcome back, {firstName} 👋
+              <p className="hidden truncate text-sm font-medium text-content-secondary md:block">
+                Welcome back, <span className="font-semibold text-content-primary">{firstName}</span>
               </p>
             </div>
 
@@ -182,14 +188,16 @@ export function StudentShell({ children }: StudentShellProps) {
                     setNotifOpen((prev) => !prev)
                     setMenuOpen(false)
                   }}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-subtle bg-[#FFF0C2] text-[#7A5900] transition hover:brightness-95 dark:bg-[#3D3522] dark:text-[#FFF0C2]"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-content-secondary transition hover:border-border-strong hover:bg-surface-muted hover:text-content-primary"
                 >
                   <Bell className="h-4 w-4" />
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-border-subtle bg-surface-elevated p-4 shadow-float">
-                    <p className="text-xs font-bold uppercase tracking-wide text-content-muted">Readiness Updates</p>
-                    <ul className="mt-2.5 space-y-2 text-xs text-content-secondary">
+                  <div className="absolute right-0 mt-2 w-72 rounded-xl border border-border-subtle bg-surface-elevated p-4 shadow-float">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-content-muted">
+                      Readiness Updates
+                    </p>
+                    <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-content-secondary">
                       <li>
                         {profile?.selected_career_role_title
                           ? `Active pathway: ${profile.selected_career_role_title} (Level ${level}, ${xpTotal} XP)`
@@ -202,14 +210,14 @@ export function StudentShell({ children }: StudentShellProps) {
                       </li>
                       {streak > 0 && <li>Current learning streak: {streak} days</li>}
                     </ul>
-                    <div className="mt-3 flex flex-wrap gap-3">
+                    <div className="mt-3 flex flex-wrap gap-3 border-t border-border-subtle pt-2.5">
                       <button
                         type="button"
                         onClick={() => {
                           setNotifOpen(false)
                           navigate('/assessment')
                         }}
-                        className="text-xs font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                        className="text-xs font-semibold text-accent-text hover:underline"
                       >
                         Skill Assessment →
                       </button>
@@ -219,7 +227,7 @@ export function StudentShell({ children }: StudentShellProps) {
                           setNotifOpen(false)
                           navigate('/roadmap')
                         }}
-                        className="text-xs font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                        className="text-xs font-semibold text-accent-text hover:underline"
                       >
                         Roadmap →
                       </button>
@@ -235,9 +243,9 @@ export function StudentShell({ children }: StudentShellProps) {
                     setMenuOpen((prev) => !prev)
                     setNotifOpen(false)
                   }}
-                  className="flex min-h-[44px] items-center gap-2 rounded-full border border-border-subtle bg-surface px-2.5 py-1 text-left transition hover:bg-surface-muted"
+                  className="flex min-h-[40px] items-center gap-2 rounded-lg border border-border-subtle bg-surface-card px-2 py-1 text-left transition hover:bg-surface-muted"
                 >
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6542C8] text-xs font-bold text-white">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-[#FFFFFF]">
                     {getInitials(user?.full_name || 'Student')}
                   </span>
                   <span className="hidden max-w-[130px] truncate text-xs font-semibold text-content-primary sm:inline">
@@ -246,16 +254,16 @@ export function StudentShell({ children }: StudentShellProps) {
                   <ChevronDown className="hidden h-3.5 w-3.5 text-content-muted sm:inline" />
                 </button>
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 rounded-2xl border border-border-subtle bg-surface-elevated p-2 shadow-float">
+                  <div className="absolute right-0 mt-2 w-48 rounded-xl border border-border-subtle bg-surface-elevated p-1.5 shadow-float">
                     <button
                       type="button"
                       onClick={() => {
                         setMenuOpen(false)
                         navigate('/profile')
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-content-primary hover:bg-surface-muted"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-content-primary hover:bg-surface-muted"
                     >
-                      <User className="h-3.5 w-3.5" /> My Profile
+                      <User className="h-3.5 w-3.5 text-content-muted" /> My Profile
                     </button>
                     <button
                       type="button"
@@ -263,15 +271,15 @@ export function StudentShell({ children }: StudentShellProps) {
                         setMenuOpen(false)
                         navigate('/settings')
                       }}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-content-primary hover:bg-surface-muted"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-content-primary hover:bg-surface-muted"
                     >
-                      <Settings className="h-3.5 w-3.5" /> Settings
+                      <Settings className="h-3.5 w-3.5 text-content-muted" /> Settings
                     </button>
                     <hr className="my-1 border-border-subtle" />
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-accent-text hover:bg-accent-wash"
                     >
                       <LogOut className="h-3.5 w-3.5" /> Log Out
                     </button>
@@ -281,13 +289,13 @@ export function StudentShell({ children }: StudentShellProps) {
             </div>
           </header>
 
-          <main className="flex-1 px-4 pb-24 pt-5 sm:px-6 md:pb-10 lg:px-8 lg:pt-6">
+          <main className="flex-1 px-4 pb-24 pt-5 sm:px-6 md:pb-10 lg:px-8 lg:pt-7">
             {children}
           </main>
         </div>
       </div>
 
-      {/* Page 11 mobile sticky 5-tab bar */}
+      {/* Mobile sticky 5-tab bar */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-border-subtle bg-surface-sidebar/95 px-1 py-1.5 backdrop-blur-md md:hidden"
@@ -299,9 +307,9 @@ export function StudentShell({ children }: StudentShellProps) {
               key={tab.path}
               type="button"
               onClick={() => handleGo(tab.path)}
-              className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
+              className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors ${
                 active
-                  ? 'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
+                  ? 'bg-accent-wash text-accent-text'
                   : 'text-content-muted hover:text-content-primary'
               }`}
             >

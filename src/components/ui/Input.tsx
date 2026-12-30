@@ -42,12 +42,12 @@ export function Input({
           id={inputId}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
-          className={`min-h-[44px] w-full rounded-[12px] border bg-surface px-3.5 py-2.5 text-sm text-content-primary placeholder:text-content-muted/70 transition-colors focus:outline-none focus:ring-2 ${
+          className={`min-h-[42px] w-full rounded-lg border bg-surface px-3.5 py-2 text-sm text-content-primary placeholder:text-content-muted/75 transition-colors focus:outline-none focus:ring-2 ${
             leftIcon ? 'pl-10' : ''
           } ${rightElement ? 'pr-11' : ''} ${
             error
-              ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
-              : 'border-border-subtle focus:border-[#6542C8] focus:ring-[#6542C8]/20 dark:focus:border-[#9B7AEA] dark:focus:ring-[#9B7AEA]/25'
+              ? 'border-[#8A2D36] focus:border-[#8A2D36] focus:ring-[#8A2D36]/15'
+              : 'border-border-strong focus:border-accent focus:ring-accent/15'
           } ${className}`}
           {...props}
         />
@@ -56,7 +56,7 @@ export function Input({
         )}
       </div>
       {error ? (
-        <p id={errorId} role="alert" className="text-xs font-medium text-red-500 dark:text-red-400">
+        <p id={errorId} role="alert" className="text-xs font-medium text-[#8A2D36] dark:text-[#F0C2C7]">
           {error}
         </p>
       ) : (

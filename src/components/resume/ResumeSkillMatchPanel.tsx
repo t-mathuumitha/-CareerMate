@@ -19,19 +19,19 @@ function getStatusMeta(status: ResumeSkillMatchStatus) {
     case 'matching':
       return {
         label: 'Matching',
-        badge: 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200',
+        badge: 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]',
         icon: <CheckCircle2 className="h-3.5 w-3.5" />,
       }
     case 'partial':
       return {
         label: 'Partial Match',
-        badge: 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]',
+        badge: 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]',
         icon: <AlertTriangle className="h-3.5 w-3.5" />,
       }
     case 'needs_evidence':
       return {
         label: 'Needs Evidence',
-        badge: 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]',
+        badge: 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]',
         icon: <HelpCircle className="h-3.5 w-3.5" />,
       }
     default:
@@ -97,7 +97,7 @@ export function ResumeSkillMatchPanel({
                 onClick={() => setFilter(tab.key)}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
                   active
-                    ? 'bg-[#6542C8] text-white shadow-sm'
+                    ? 'bg-[#174B3A] text-white shadow-sm'
                     : 'border border-border-subtle bg-surface-muted/40 text-content-secondary hover:border-border-strong'
                 }`}
               >
@@ -141,7 +141,7 @@ export function ResumeSkillMatchPanel({
                   </div>
 
                   {item.evidence_excerpt && (
-                    <blockquote className="mt-3 rounded-xl border-l-2 border-[#6542C8] bg-surface-muted/60 px-3 py-2 text-[11px] italic text-content-secondary">
+                    <blockquote className="mt-3 rounded-xl border-l-2 border-[#174B3A] bg-surface-muted/60 px-3 py-2 text-[11px] italic text-content-secondary">
                       “{item.evidence_excerpt}”
                     </blockquote>
                   )}
@@ -171,7 +171,7 @@ export function ResumeSkillMatchPanel({
                     <button
                       type="button"
                       onClick={() => navigate(`/roadmap?stage=${item.roadmap_activity_id}`)}
-                      className="inline-flex items-center gap-1 font-bold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                      className="inline-flex items-center gap-1 font-bold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                     >
                       View Stage {item.roadmap_stage_order}
                       <ArrowRight className="h-3 w-3" />
@@ -180,7 +180,7 @@ export function ResumeSkillMatchPanel({
                     <button
                       type="button"
                       onClick={() => navigate('/resources')}
-                      className="inline-flex items-center gap-1 font-bold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                      className="inline-flex items-center gap-1 font-bold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                     >
                       Explore Resources
                       <ArrowRight className="h-3 w-3" />

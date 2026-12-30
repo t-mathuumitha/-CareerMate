@@ -54,33 +54,35 @@ export function AdminShell({ children }: AdminShellProps) {
   }
 
   const renderDarkSidebar = (isDrawer: boolean) => (
-    <div className="flex h-full flex-col justify-between bg-[#242344] p-4 text-white dark:bg-[#141227]">
+    <div className="flex h-full flex-col justify-between bg-surface-admin-sidebar p-4 text-[#F4F1E8]">
       <div>
         <div className="flex items-center justify-between px-2 py-2">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-sm font-extrabold text-[#6542C8]">
+              <span className="font-editorial inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#EBD6A5] text-base font-semibold text-[#20352C]">
                 C
               </span>
-              <span className="text-base font-extrabold tracking-tight text-white">CareerMate</span>
+              <span className="font-editorial text-lg font-semibold tracking-tight text-[#F4F1E8]">
+                CareerMate
+              </span>
             </div>
-            <span className="mt-2 inline-block rounded-full bg-[#6542C8]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#E9DFFF]">
+            <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#83A98C]">
               Admin Console
-            </span>
+            </p>
           </div>
           {isDrawer && (
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Close admin menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-white/75 hover:bg-white/10 lg:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#E3EDE6] hover:bg-white/10 lg:hidden"
             >
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
 
-        <nav aria-label={isDrawer ? 'Admin Mobile Navigation' : 'Admin Sidebar'} className="mt-6 flex flex-col gap-1">
+        <nav aria-label={isDrawer ? 'Admin Mobile Navigation' : 'Admin Sidebar'} className="mt-6 flex flex-col gap-0.5">
           {ADMIN_NAV.map((item) => {
             const active = isActive(item.path, item.exact)
             return (
@@ -88,10 +90,10 @@ export function AdminShell({ children }: AdminShellProps) {
                 key={item.path}
                 type="button"
                 onClick={() => handleNav(item.path)}
-                className={`flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                className={`flex min-h-[40px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition ${
                   active
-                    ? 'bg-[#6542C8] text-white shadow-sm'
-                    : 'text-[#D4D0EC] hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#174B3A] font-semibold text-[#FFFFFF] ring-1 ring-[#D6AD62]/35'
+                    : 'text-[#E3EDE6]/85 hover:bg-white/10 hover:text-[#FFFFFF]'
                 }`}
               >
                 <span className="shrink-0">{item.icon}</span>
@@ -102,14 +104,14 @@ export function AdminShell({ children }: AdminShellProps) {
         </nav>
       </div>
 
-      <div className="mt-6 border-t border-white/10 pt-4">
+      <div className="mt-6 border-t border-white/12 pt-4">
         <div className="flex items-center gap-2.5 px-1">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#6542C8] text-xs font-bold">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#174B3A] text-xs font-semibold text-[#EBD6A5] ring-1 ring-[#D6AD62]/40">
             AD
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-white">{user?.full_name || 'Admin User'}</p>
-            <p className="truncate text-[11px] text-[#A19CC4]">{user?.email}</p>
+            <p className="truncate text-xs font-semibold text-[#F4F1E8]">{user?.full_name || 'Admin User'}</p>
+            <p className="truncate text-[11px] text-[#E3EDE6]/70">{user?.email}</p>
           </div>
         </div>
         <button
@@ -118,7 +120,7 @@ export function AdminShell({ children }: AdminShellProps) {
             await logout()
             navigate('/admin/login')
           }}
-          className="mt-3 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 text-xs font-semibold text-white hover:bg-white/10"
+          className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 text-xs font-semibold text-[#F4F1E8] transition hover:bg-white/10"
         >
           <LogOut className="h-3.5 w-3.5" /> Log Out
         </button>
@@ -136,7 +138,7 @@ export function AdminShell({ children }: AdminShellProps) {
         {drawerOpen && (
           <div className="fixed inset-0 z-40 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-[#141227]/60 backdrop-blur-sm"
+              className="fixed inset-0 bg-[#101B16]/65 backdrop-blur-[2px]"
               onClick={() => setDrawerOpen(false)}
               aria-hidden="true"
             />
@@ -147,13 +149,13 @@ export function AdminShell({ children }: AdminShellProps) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-sidebar/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-sidebar/95 px-4 py-2.5 backdrop-blur-sm sm:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open admin menu"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface text-content-primary lg:hidden"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-content-primary lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
@@ -164,20 +166,20 @@ export function AdminShell({ children }: AdminShellProps) {
                   value={quickSearch}
                   onChange={(e) => setQuickSearch(e.target.value)}
                   placeholder="Search student name or email..."
-                  className="h-10 w-full rounded-full border border-border-subtle bg-surface pl-9 pr-4 text-xs text-content-primary placeholder:text-content-muted focus:border-[#6542C8] focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-border-subtle bg-surface-card pl-9 pr-4 text-xs text-content-primary placeholder:text-content-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
                 />
               </form>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-3">
               <ThemeToggle />
-              <div className="hidden rounded-full bg-[#FFF0C2] px-3 py-1.5 text-[11px] font-bold text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2] sm:inline-block">
+              <div className="hidden rounded-md border border-border-subtle bg-sage-wash px-2.5 py-1 text-[11px] font-semibold text-sage-ink sm:inline-block">
                 QA Engineer Framework
               </div>
             </div>
           </header>
 
-          <main className="flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-8">{children}</main>
+          <main className="flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-8 lg:pt-7">{children}</main>
         </div>
       </div>
     </div>

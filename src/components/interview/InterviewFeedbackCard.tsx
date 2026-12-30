@@ -33,9 +33,9 @@ export function InterviewFeedbackCard({
 
   const scoreTone =
     question.question_score >= 7.5
-      ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+      ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
       : question.question_score >= 5.5
-        ? 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+        ? 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
         : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
 
   return (
@@ -43,7 +43,7 @@ export function InterviewFeedbackCard({
       {/* Header score */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#6542C8] dark:text-[#B49BFF]">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#174B3A] dark:text-[#83A98C]">
             AI Evaluation · {question.question_type === 'technical' ? 'Technical' : 'Behavioral'} Question
           </p>
           <h3 className="mt-0.5 text-base font-extrabold text-content-primary">
@@ -69,8 +69,8 @@ export function InterviewFeedbackCard({
 
       {/* Technical vs Communication distinction note */}
       {fb.technical_vs_communication_note && (
-        <div className="flex items-start gap-2.5 rounded-xl bg-[#E9DFFF]/55 p-3 text-xs text-[#242344] dark:bg-[#2F2957]/60 dark:text-[#E9DFFF]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6542C8] dark:text-[#C5B3FF]" />
+        <div className="flex items-start gap-2.5 rounded-xl bg-[#E3EDE6]/55 p-3 text-xs text-[#20352C] dark:bg-[#21372E]/60 dark:text-[#EBD6A5]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#174B3A] dark:text-[#83A98C]" />
           <div>
             <span className="font-bold">Technical Accuracy vs Communication: </span>
             {fb.technical_vs_communication_note}
@@ -99,22 +99,22 @@ export function InterviewFeedbackCard({
 
       {/* What went well / Missing or incorrect */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-emerald-200/70 bg-[#D9F4E8]/45 p-3.5 dark:border-emerald-800/40 dark:bg-[#183A31]/55">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#175A3E] dark:text-emerald-200">
+        <div className="rounded-xl border border-[#C2D6C8] bg-[#E3EDE6]/45 p-3.5 dark:border-[#345447] dark:bg-[#21372E]/55">
+          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#174B3A] dark:text-[#C7DDD0]">
             <CheckCircle2 className="h-3.5 w-3.5" /> What You Did Well
           </p>
           <ul className="mt-2 space-y-1.5 text-xs text-content-secondary">
             {fb.what_went_well.map((item, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A] dark:bg-[#83A98C]" />
                 <span>{item}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <div className="rounded-xl border border-amber-200/70 bg-[#FFF0C2]/55 p-3.5 dark:border-amber-700/40 dark:bg-[#3D3522]/65">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#7A5900] dark:text-[#FFF0C2]">
+        <div className="rounded-xl border border-amber-200/70 bg-[#E3EDE6]/55 p-3.5 dark:border-amber-700/40 dark:bg-[#342C1C]/65">
+          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#20352C] dark:text-[#EBD6A5]">
             <AlertCircle className="h-3.5 w-3.5" /> What Was Missing or Incorrect
           </p>
           <ul className="mt-2 space-y-1.5 text-xs text-content-secondary">
@@ -136,13 +136,13 @@ export function InterviewFeedbackCard({
       {fb.improvement_suggestions.length > 0 && (
         <div className="rounded-xl border border-border-subtle bg-surface-muted/30 p-3.5">
           <p className="flex items-center gap-1.5 text-xs font-extrabold text-content-primary">
-            <Lightbulb className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
+            <Lightbulb className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
             Improvement Suggestions
           </p>
           <ul className="mt-2 space-y-1.5 text-xs text-content-secondary">
             {fb.improvement_suggestions.map((tip, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6542C8]" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A]" />
                 <span>{tip}</span>
               </li>
             ))}
@@ -152,8 +152,8 @@ export function InterviewFeedbackCard({
 
       {/* Grounded educational example answer */}
       {fb.example_stronger_answer && (
-        <div className="rounded-xl border border-[#6542C8]/25 bg-[#E9DFFF]/30 p-4 dark:border-[#9B7AEA]/35 dark:bg-[#2F2957]/40">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#6542C8] dark:text-[#D5C7FF]">
+        <div className="rounded-xl border border-[#174B3A]/25 bg-[#E3EDE6]/30 p-4 dark:border-[#3B574B]/35 dark:bg-[#21372E]/40">
+          <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#174B3A] dark:text-[#83A98C]">
             <Sparkles className="h-3.5 w-3.5" />
             Example of a Stronger Answer (Educational Guide)
           </p>

@@ -30,7 +30,7 @@ export function InterviewHistoryPanel({
   return (
     <section className="rounded-[20px] border border-border-subtle bg-surface p-5 shadow-card">
       <div className="flex items-center gap-2">
-        <History className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+        <History className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
         <h2 className="text-sm font-extrabold text-content-primary">
           Interview History ({history.length})
         </h2>
@@ -65,8 +65,8 @@ export function InterviewHistoryPanel({
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                         isCompleted
-                          ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
-                          : 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+                          ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
+                          : 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                       }`}
                     >
                       {isCompleted ? 'Completed' : 'In Progress'}

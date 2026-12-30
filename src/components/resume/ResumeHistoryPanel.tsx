@@ -32,7 +32,7 @@ export function ResumeHistoryPanel({
   return (
     <div className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
       <div className="flex items-center gap-2">
-        <History className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+        <History className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
         <h3 className="text-sm font-extrabold text-content-primary">
           Saved Analysis History ({history.length})
         </h3>
@@ -55,7 +55,7 @@ export function ResumeHistoryPanel({
                 key={item.id}
                 className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center ${
                   isCurrent
-                    ? 'border-[#6542C8] bg-[#E9DFFF]/30 dark:border-[#9B7AEA] dark:bg-[#2F2957]/40'
+                    ? 'border-[#174B3A] bg-[#E3EDE6]/30 dark:border-[#3B574B] dark:bg-[#21372E]/40'
                     : 'border-border-subtle bg-surface-muted/20'
                 }`}
               >
@@ -65,7 +65,7 @@ export function ResumeHistoryPanel({
                       {item.resume_filename || 'Uploaded Resume'}
                     </p>
                     {isCurrent && (
-                      <span className="rounded-full bg-[#6542C8] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-full bg-[#174B3A] px-2 py-0.5 text-[10px] font-bold text-white">
                         Viewing
                       </span>
                     )}

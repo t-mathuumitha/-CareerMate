@@ -9,17 +9,17 @@ interface ProgressBarProps {
 }
 
 const FILL_CLASSES: Record<ProgressTone, string> = {
-  purple: 'bg-[#6542C8] dark:bg-[#8B6CE8]',
-  secondary: 'bg-[#9B7AEA] dark:bg-[#B49BFF]',
-  mint: 'bg-[#46B985] dark:bg-emerald-400',
-  blue: 'bg-[#7F98F5] dark:bg-indigo-400',
+  purple: 'bg-accent',
+  secondary: 'bg-accent-light',
+  mint: 'bg-[#174B3A] dark:bg-[#83A98C]',
+  blue: 'bg-sage-ink dark:bg-sage',
 }
 
 export function ProgressBar({
   value,
   max = 100,
   tone = 'purple',
-  heightClass = 'h-2.5',
+  heightClass = 'h-2',
   ariaLabel = 'Progress',
 }: ProgressBarProps) {
   const isUnassessed = value === null || !Number.isFinite(value)
@@ -37,8 +37,8 @@ export function ProgressBar({
       aria-valuetext={isUnassessed ? 'Not Yet Assessed' : `${safePercent}%`}
       className={`w-full overflow-hidden rounded-full ${
         isUnassessed
-          ? 'border border-dashed border-border-strong bg-surface-muted/60 dark:border-[#3D3868]'
-          : 'bg-[#E9DFFF] dark:bg-[#2F2957]'
+          ? 'border border-dashed border-border-strong bg-surface-muted/70'
+          : 'bg-sage-wash'
       } ${heightClass}`}
     >
       {!isUnassessed && (

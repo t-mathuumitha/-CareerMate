@@ -8901,22 +8901,58 @@ publicAndStudentRouter.get("/reports/export/csv", requireAuth, (req, res) => {
 });
 publicAndStudentRouter.get("/reports/export/pdf", requireAuth, (req, res) => {
   const summary = buildReportsSummary(req.user.id);
-  const textLines = [
-    `CareerMate Career Readiness Report`,
-    `Student: ${summary.student_name}`,
-    `Role: ${summary.career_role_title}`,
-    `Industry Skill Match: ${summary.industry_skill_match_pct !== null ? `${summary.industry_skill_match_pct}%` : "Not Yet Assessed"}`,
-    `Career Readiness Score: ${summary.career_readiness_score !== null ? `${summary.career_readiness_score} / 100` : "Not Yet Assessed"}`,
-    `Roadmap Progress: ${summary.overall_progress_pct}% (${summary.completed_activities_count}/${summary.total_activities_count})`,
-    `XP: ${summary.xp_total} (Level ${summary.current_level})`
+  const escPdf = (value) => String(value).replace(/[^\x20-\x7E]/g, "").replace(/[()\\]/g, "\\$&");
+  const matchText = summary.industry_skill_match_pct !== null ? `${summary.industry_skill_match_pct}%` : "Not Yet Assessed";
+  const readinessText = summary.career_readiness_score !== null ? `${summary.career_readiness_score} / 100` : "Not Yet Assessed";
+  const generatedDate = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const ops = [
+    // Deep Emerald top header band
+    "0.090 0.294 0.227 rg 0 688 612 104 re f",
+    // Warm Gold accent hairline under header
+    "0.839 0.678 0.384 rg 0 684 612 4 re f",
+    // Header text
+    `BT /F2 22 Tf 1.000 1.000 1.000 rg 44 746 Td (${escPdf("CareerMate")}) Tj ET`,
+    `BT /F1 11 Tf 0.922 0.839 0.647 rg 44 724 Td (${escPdf("Career Readiness & Skill Gap Report")}) Tj ET`,
+    `BT /F1 9 Tf 0.957 0.945 0.910 rg 44 704 Td (${escPdf(`Generated ${generatedDate}`)}) Tj ET`,
+    // Student metadata block
+    `BT /F2 10 Tf 0.090 0.294 0.227 rg 44 652 Td (${escPdf("STUDENT & TARGET PATHWAY")}) Tj ET`,
+    "0.878 0.863 0.816 RG 0.8 w 44 644 m 568 644 l S",
+    `BT /F2 13 Tf 0.125 0.208 0.173 rg 44 622 Td (${escPdf(summary.student_name)}) Tj ET`,
+    `BT /F1 11 Tf 0.243 0.333 0.294 rg 44 604 Td (${escPdf(`Target Role: ${summary.career_role_title}`)}) Tj ET`,
+    // Two separate metric boxes: Industry Skill Match vs Career Readiness Score
+    "0.957 0.945 0.910 rg 44 504 252 80 re f",
+    "0.878 0.863 0.816 RG 1 w 44 504 252 80 re S",
+    `BT /F2 9 Tf 0.243 0.333 0.294 rg 60 562 Td (${escPdf("INDUSTRY SKILL MATCH")}) Tj ET`,
+    `BT /F2 20 Tf 0.090 0.294 0.227 rg 60 534 Td (${escPdf(matchText)}) Tj ET`,
+    `BT /F1 8.5 Tf 0.243 0.333 0.294 rg 60 516 Td (${escPdf("Weighted against approved industry skills")}) Tj ET`,
+    "0.957 0.945 0.910 rg 316 504 252 80 re f",
+    "0.878 0.863 0.816 RG 1 w 316 504 252 80 re S",
+    `BT /F2 9 Tf 0.243 0.333 0.294 rg 332 562 Td (${escPdf("CAREER READINESS SCORE")}) Tj ET`,
+    `BT /F2 20 Tf 0.514 0.663 0.549 rg 332 534 Td (${escPdf(readinessText)}) Tj ET`,
+    `BT /F1 8.5 Tf 0.243 0.333 0.294 rg 332 516 Td (${escPdf("Separate composite readiness indicator")}) Tj ET`,
+    // Summary details section
+    `BT /F2 10 Tf 0.090 0.294 0.227 rg 44 468 Td (${escPdf("PREPARATION SUMMARY")}) Tj ET`,
+    "0.878 0.863 0.816 RG 0.8 w 44 460 m 568 460 l S",
+    `BT /F1 11 Tf 0.125 0.208 0.173 rg 44 438 Td (${escPdf(`Roadmap Progress: ${summary.overall_progress_pct}% (${summary.completed_activities_count} of ${summary.total_activities_count} activities completed)`)}) Tj ET`,
+    `BT /F1 11 Tf 0.125 0.208 0.173 rg 44 416 Td (${escPdf(`Completed Assessments: ${summary.completed_assessments_count}`)}) Tj ET`,
+    `BT /F1 11 Tf 0.125 0.208 0.173 rg 44 394 Td (${escPdf(`XP & Level: ${summary.xp_total} XP (Level ${summary.current_level})`)}) Tj ET`,
+    // Methodology note in Soft Emerald wash
+    "0.890 0.929 0.902 rg 44 316 524 54 re f",
+    `BT /F2 9 Tf 0.125 0.208 0.173 rg 58 352 Td (${escPdf("Scoring Integrity Note")}) Tj ET`,
+    `BT /F1 8.5 Tf 0.243 0.333 0.294 rg 58 336 Td (${escPdf("Skills without assessment evidence remain Not Yet Assessed and are excluded from scoring denominators.")}) Tj ET`,
+    `BT /F1 8.5 Tf 0.243 0.333 0.294 rg 58 324 Td (${escPdf("Industry Skill Match and Career Readiness Score are reported separately.")}) Tj ET`,
+    // Footer rule
+    "0.878 0.863 0.816 RG 0.6 w 44 58 m 568 58 l S",
+    `BT /F1 8 Tf 0.243 0.333 0.294 rg 44 42 Td (${escPdf("CareerMate - Career Readiness & Skill Gap Analysis Platform")}) Tj ET`
   ];
-  const contentOps = textLines.map((line, i) => `BT /F1 12 Tf 50 ${760 - i * 24} Td (${line.replace(/[()\\]/g, "")}) Tj ET`).join("\n");
+  const contentOps = ops.join("\n");
   const objects = [
     "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
     "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-    "3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /MediaBox [0 0 612 792] /Contents 6 0 R >> endobj",
     "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    `5 0 obj << /Length ${Buffer.byteLength(contentOps, "utf-8")} >> stream
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj",
+    `6 0 obj << /Length ${Buffer.byteLength(contentOps, "utf-8")} >> stream
 ${contentOps}
 endstream endobj`
   ];

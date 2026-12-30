@@ -13,21 +13,21 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#6542C8] text-white hover:bg-[#5635B3] active:scale-[0.99] shadow-sm dark:bg-[#7C5CE0] dark:hover:bg-[#6D4CD6] disabled:bg-[#E9DFFF] disabled:text-[#6542C8]/60 dark:disabled:bg-[#2F2957] dark:disabled:text-[#B49BFF]/50',
+    'bg-accent text-[#FFFFFF] hover:bg-accent-hover active:scale-[0.99] shadow-xs disabled:bg-sage-wash disabled:text-content-muted',
   secondary:
-    'bg-surface text-[#6542C8] border border-[#6542C8]/40 hover:bg-[#E9DFFF]/40 dark:text-[#D5C7FF] dark:border-[#9B7AEA]/50 dark:hover:bg-[#2F2957]/70 disabled:opacity-50',
+    'bg-surface text-content-primary border border-border-strong hover:bg-surface-muted hover:border-[#174B3A]/45 dark:hover:border-[#83A98C]/60 disabled:opacity-50',
   lavender:
-    'bg-[#E9DFFF] text-[#6542C8] hover:bg-[#dfd0ff] dark:bg-[#2F2957] dark:text-[#D5C7FF] dark:hover:bg-[#3A326B] disabled:opacity-60',
+    'bg-sage-wash text-content-primary border border-border-subtle hover:bg-[#83A98C]/30 disabled:opacity-60',
   ghost:
-    'bg-transparent text-content-secondary hover:bg-surface-muted disabled:opacity-50',
+    'bg-transparent text-content-secondary hover:bg-surface-muted hover:text-content-primary disabled:opacity-50',
   danger:
-    'bg-red-600 text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 disabled:opacity-50',
+    'bg-[#8A2D36] text-[#FFFFFF] hover:bg-[#6E222A] dark:bg-[#9E3C46] dark:text-[#FFFFFF] dark:hover:bg-[#B24954] disabled:opacity-50',
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 text-xs rounded-[10px]',
-  md: 'min-h-[44px] px-5 py-2.5 text-sm rounded-[12px]',
-  lg: 'min-h-[48px] px-6 py-3 text-base rounded-[14px]',
+  sm: 'min-h-[40px] sm:min-h-[36px] px-3.5 py-1.5 text-xs rounded-lg',
+  md: 'min-h-[42px] px-4.5 py-2 text-sm rounded-lg',
+  lg: 'min-h-[46px] px-6 py-2.5 text-sm rounded-lg',
 }
 
 export function Button({
@@ -44,7 +44,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6542C8] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#131226] disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-semibold tracking-[-0.005em] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-main disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...props}
     >
       {leftIcon && <span className="inline-flex shrink-0">{leftIcon}</span>}

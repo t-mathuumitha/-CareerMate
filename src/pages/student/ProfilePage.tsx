@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, Edit3, Lock, LogOut } from 'lucide-react'
+import { Award, Briefcase, Edit3, Lock, LogOut } from 'lucide-react'
 import { StudentShell } from '../../components/layout/StudentShell'
 import { Button, Input, Modal, ThemeToggle } from '../../components/ui'
 import { useAuth } from '../../contexts/AuthContext'
@@ -107,8 +107,8 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
     <StudentShell>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-extrabold text-content-primary sm:text-3xl">
-            {initialSection === 'settings' ? 'Account Settings ⚙️' : 'My Profile 👤'}
+          <h1 className="font-editorial text-2xl font-semibold tracking-tight text-content-primary sm:text-3xl">
+            {initialSection === 'settings' ? 'Account Settings' : 'My Profile'}
           </h1>
           <Button leftIcon={<Edit3 className="h-4 w-4" />} onClick={() => setEditOpen(true)}>
             Edit Profile
@@ -117,23 +117,23 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Avatar + Badges Card */}
-          <div className="flex flex-col items-center rounded-[20px] border border-border-subtle bg-surface p-6 text-center shadow-card lg:col-span-4">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#6542C8] bg-[#E9DFFF] text-2xl font-extrabold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+          <div className="flex flex-col items-center rounded-xl border border-border-subtle bg-surface-card p-6 text-center shadow-card lg:col-span-4">
+            <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-border-strong bg-accent text-2xl font-semibold text-[#FFFFFF]">
               {user?.full_name.slice(0, 2).toUpperCase()}
             </div>
-            <h2 className="mt-3 text-lg font-extrabold text-content-primary">{user?.full_name}</h2>
+            <h2 className="mt-3 text-lg font-bold text-content-primary">{user?.full_name}</h2>
             <p className="text-xs text-content-muted">{user?.email}</p>
-            <span className="mt-2.5 rounded-full bg-[#E9DFFF] px-3 py-1 text-xs font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
-              🚀 {profile?.selected_career_role_title || 'No role selected'} pathway
+            <span className="mt-2.5 rounded-md border border-border-subtle bg-sage-wash px-2.5 py-1 text-xs font-semibold text-sage-ink">
+              {profile?.selected_career_role_title || 'No role selected'} pathway
             </span>
 
             <div className="mt-4 flex flex-wrap justify-center gap-1.5">
               {(user?.badges || []).map((badge) => (
                 <span
                   key={badge}
-                  className="rounded-full bg-[#FFF0C2] px-2.5 py-1 text-[11px] font-bold text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#174B3A] bg-[#E3EDE6] px-2.5 py-1 text-[11px] font-semibold text-[#20352C] dark:border-[#52452B] dark:bg-[#342C1C] dark:text-[#EBD6A5]"
                 >
-                  🏅 {badge}
+                  <Award className="h-3 w-3" /> {badge}
                 </span>
               ))}
             </div>
@@ -142,9 +142,11 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
           {/* Information & Career Role */}
           <div className="space-y-5 lg:col-span-8">
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
-                <h3 className="text-sm font-bold text-content-primary">Student Information</h3>
-                <dl className="mt-3 space-y-2 text-xs">
+              <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-card">
+                <h3 className="border-b border-border-subtle pb-2.5 text-sm font-bold text-content-primary">
+                  Student Information
+                </h3>
+                <dl className="mt-3 space-y-2.5 text-xs">
                   <div className="flex justify-between gap-2">
                     <dt className="text-content-muted">Full name</dt>
                     <dd className="font-semibold text-content-primary">{user?.full_name}</dd>
@@ -166,9 +168,11 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
                 </dl>
               </div>
 
-              <div className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
-                <h3 className="text-sm font-bold text-content-primary">University & Academic Details</h3>
-                <dl className="mt-3 space-y-2 text-xs">
+              <div className="rounded-xl border border-border-subtle bg-surface-card p-5 shadow-card">
+                <h3 className="border-b border-border-subtle pb-2.5 text-sm font-bold text-content-primary">
+                  University & Academic Details
+                </h3>
+                <dl className="mt-3 space-y-2.5 text-xs">
                   <div className="flex justify-between gap-2">
                     <dt className="text-content-muted">University</dt>
                     <dd className="font-semibold text-content-primary">{profile?.university_name || 'Not set'}</dd>
@@ -185,9 +189,9 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-5 shadow-card">
               <div className="flex items-center gap-3">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#C5B3FF]">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-accent-wash text-accent-text">
                   <Briefcase className="h-5 w-5" />
                 </span>
                 <div>
@@ -204,8 +208,8 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
           </div>
         </div>
 
-        {/* Account Settings (Figma Page 08) */}
-        <div className="rounded-[20px] border border-border-subtle bg-surface p-6 shadow-card">
+        {/* Account Settings */}
+        <div className="rounded-xl border border-border-subtle bg-surface-card p-6 shadow-card">
           <h2 className="text-base font-bold text-content-primary">Account Settings</h2>
           <div className="mt-4 divide-y divide-border-subtle">
             <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
@@ -226,7 +230,7 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
                 aria-label="Email notifications"
                 checked={prefs?.email_notifications ?? true}
                 onChange={(e) => void handleTogglePreference('email_notifications', e.target.checked)}
-                className="h-5 w-5 accent-[#6542C8]"
+                className="h-5 w-5 accent-accent"
               />
             </div>
 
@@ -240,7 +244,7 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
                 aria-label="Assessment reminders"
                 checked={prefs?.assessment_reminders ?? true}
                 onChange={(e) => void handleTogglePreference('assessment_reminders', e.target.checked)}
-                className="h-5 w-5 accent-[#6542C8]"
+                className="h-5 w-5 accent-accent"
               />
             </div>
 
@@ -254,7 +258,7 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
                 aria-label="Daily streak reminders"
                 checked={prefs?.roadmap_reminders ?? true}
                 onChange={(e) => void handleTogglePreference('roadmap_reminders', e.target.checked)}
-                className="h-5 w-5 accent-[#6542C8]"
+                className="h-5 w-5 accent-accent"
               />
             </div>
           </div>
@@ -305,7 +309,7 @@ export function ProfilePage({ initialSection = 'profile' }: { initialSection?: '
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Tell us about your QA learning goals..."
-              className="mt-1 w-full rounded-xl border border-border-subtle bg-surface p-2.5 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-border-subtle bg-surface-card p-2.5 text-xs text-content-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
             />
           </div>
         </form>

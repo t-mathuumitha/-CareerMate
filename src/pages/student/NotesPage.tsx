@@ -29,22 +29,22 @@ const STATUS_META: Record<
   learning: {
     label: 'Learning',
     badgeClass:
-      'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]',
+      'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]',
   },
   practicing: {
     label: 'Practicing',
     badgeClass:
-      'bg-[#B9C8FF]/55 text-[#242344] dark:bg-[#27335C] dark:text-[#E9DFFF]',
+      'bg-[#E3EDE6]/55 text-[#20352C] dark:bg-[#21372E] dark:text-[#EBD6A5]',
   },
   needs_review: {
     label: 'Needs Review',
     badgeClass:
-      'bg-[#FFF0C2] text-[#7A5600] dark:bg-[#3D3522] dark:text-amber-200',
+      'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]',
   },
   completed: {
     label: 'Completed',
     badgeClass:
-      'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200',
+      'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]',
   },
 }
 
@@ -219,7 +219,7 @@ export function NotesPage() {
           <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between text-xs font-semibold text-content-secondary">
               <span>Total Notes</span>
-              <NotebookPen className="h-4 w-4 text-[#6542C8] dark:text-[#D5C7FF]" />
+              <NotebookPen className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-content-primary">
               {stats.total_notes}
@@ -228,7 +228,7 @@ export function NotesPage() {
           <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between text-xs font-semibold text-content-secondary">
               <span>Pinned Notes</span>
-              <Pin className="h-4 w-4 text-[#6542C8] dark:text-[#D5C7FF]" />
+              <Pin className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-content-primary">
               {stats.pinned_count}
@@ -237,7 +237,7 @@ export function NotesPage() {
           <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between text-xs font-semibold text-content-secondary">
               <span>Practicing / Review</span>
-              <BookOpen className="h-4 w-4 text-[#7A5600] dark:text-amber-300" />
+              <BookOpen className="h-4 w-4 text-[#20352C] dark:text-[#EBD6A5]" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-content-primary">
               {stats.practicing_count + stats.needs_review_count}
@@ -246,7 +246,7 @@ export function NotesPage() {
           <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between text-xs font-semibold text-content-secondary">
               <span>Completed Notes</span>
-              <CheckCircle2 className="h-4 w-4 text-[#175A3E] dark:text-emerald-300" />
+              <CheckCircle2 className="h-4 w-4 text-[#174B3A] dark:text-[#C7DDD0]" />
             </div>
             <p className="mt-2 text-2xl font-extrabold text-content-primary">
               {stats.completed_count}
@@ -264,7 +264,7 @@ export function NotesPage() {
                 onClick={() => setStatusFilter(opt.value)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   statusFilter === opt.value
-                    ? 'bg-[#6542C8] text-white'
+                    ? 'bg-[#174B3A] text-white'
                     : 'border border-border-subtle bg-surface-main text-content-secondary hover:bg-surface-muted'
                 }`}
               >
@@ -278,7 +278,7 @@ export function NotesPage() {
               aria-label="Filter notes by learning resource"
               value={resourceFilter}
               onChange={(e) => setResourceFilter(e.target.value)}
-              className="min-h-[40px] rounded-xl border border-border-subtle bg-surface-main px-3 text-xs font-semibold text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[40px] rounded-xl border border-border-subtle bg-surface-main px-3 text-xs font-semibold text-content-primary focus:border-[#174B3A] focus:outline-none"
             >
               <option value="all">All Resources</option>
               {resources.map((r) => (
@@ -295,7 +295,7 @@ export function NotesPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search notes..."
-                className="min-h-[40px] w-full rounded-xl border border-border-subtle bg-surface-main pl-9 pr-3 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+                className="min-h-[40px] w-full rounded-xl border border-border-subtle bg-surface-main pl-9 pr-3 text-xs text-content-primary focus:border-[#174B3A] focus:outline-none"
               />
             </div>
           </div>
@@ -310,7 +310,7 @@ export function NotesPage() {
           </div>
         ) : visibleNotes.length === 0 ? (
           <div className="rounded-[18px] border border-dashed border-border-strong bg-surface p-10 text-center">
-            <NotebookPen className="mx-auto h-9 w-9 text-[#6542C8] dark:text-[#D5C7FF]" />
+            <NotebookPen className="mx-auto h-9 w-9 text-[#174B3A] dark:text-[#83A98C]" />
             <h2 className="mt-3 text-base font-bold text-content-primary">
               {notes.length === 0 ? 'No study notes yet' : 'No notes match your filter'}
             </h2>
@@ -337,7 +337,7 @@ export function NotesPage() {
                   key={note.id}
                   className={`flex flex-col justify-between rounded-[18px] border bg-surface p-5 shadow-card transition ${
                     note.is_pinned
-                      ? 'border-[#6542C8]/60 ring-1 ring-[#6542C8]/20'
+                      ? 'border-[#174B3A]/60 ring-1 ring-[#174B3A]/20'
                       : 'border-border-subtle'
                   }`}
                 >
@@ -351,7 +351,7 @@ export function NotesPage() {
                             {meta.label}
                           </span>
                           {note.is_pinned && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6542C8] dark:text-[#D5C7FF]">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#174B3A] dark:text-[#83A98C]">
                               <Pin className="h-3 w-3" /> Pinned
                             </span>
                           )}
@@ -369,7 +369,7 @@ export function NotesPage() {
                           aria-label={note.is_pinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
                           className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
                             note.is_pinned
-                              ? 'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]'
                               : 'text-content-muted hover:bg-surface-muted hover:text-content-primary'
                           }`}
                         >
@@ -399,7 +399,7 @@ export function NotesPage() {
                     </div>
 
                     {(note.resource_title || note.skill_name) && (
-                      <p className="mt-2 text-xs font-semibold text-[#6542C8] dark:text-[#D5C7FF]">
+                      <p className="mt-2 text-xs font-semibold text-[#174B3A] dark:text-[#83A98C]">
                         {note.resource_title ?? note.skill_name}
                         {note.resource_title && note.skill_name ? ` · ${note.skill_name}` : ''}
                       </p>

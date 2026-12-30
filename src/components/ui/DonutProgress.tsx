@@ -4,6 +4,7 @@ interface DonutProgressProps {
   label?: string
   size?: number
   strokeWidth?: number
+  tone?: 'burgundy' | 'sage'
 }
 
 export function DonutProgress({
@@ -11,7 +12,8 @@ export function DonutProgress({
   max = 100,
   label,
   size = 132,
-  strokeWidth = 14,
+  strokeWidth = 11,
+  tone = 'burgundy',
 }: DonutProgressProps) {
   const isUnassessed = value === null || !Number.isFinite(value)
   const clamped = isUnassessed ? 0 : Math.max(0, Math.min(max, value))
@@ -21,12 +23,23 @@ export function DonutProgress({
   const strokeDashoffset = circumference - (percent / 100) * circumference
   const displayLabel = label ?? (isUnassessed ? '—' : `${Math.round(percent)}%`)
 
+  const strokeClass =
+    tone === 'sage'
+      ? 'text-sage-ink dark:text-sage'
+      : 'text-accent-text'
+
   return (
     <div
-      className="relative inline-flex items-center justify-center"
+      className="relative inline-flex shrink-0 items-center justify-center"
       style={{ width: size, height: size }}
       role="img"
-      aria-label={isUnassessed ? (label ? `Not Yet Assessed: ${label}` : 'Not Yet Assessed') : `Progress ${displayLabel}`}
+      aria-label={
+        isUnassessed
+          ? label
+            ? `Not Yet Assessed: ${label}`
+            : 'Not Yet Assessed'
+          : `Progress ${displayLabel}`
+      }
     >
       <svg width={size} height={size} className="-rotate-90">
         <circle
@@ -36,11 +49,11 @@ export function DonutProgress({
           fill="transparent"
           stroke="currentColor"
           strokeWidth={strokeWidth}
-          strokeDasharray={isUnassessed ? '6 6' : undefined}
+          strokeDasharray={isUnassessed ? '5 5' : undefined}
           className={
             isUnassessed
-              ? 'text-border-strong dark:text-[#3D3868]'
-              : 'text-[#E9DFFF] dark:text-[#2F2957]'
+              ? 'text-border-strong'
+              : 'text-sage-wash'
           }
         />
         {!isUnassessed && (
@@ -54,14 +67,14 @@ export function DonutProgress({
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
             strokeLinecap="round"
-            className="text-[#6542C8] transition-all duration-500 dark:text-[#9B7AEA]"
+            className={`${strokeClass} transition-all duration-500`}
           />
         )}
       </svg>
       <span
-        className={`absolute text-center text-xl font-extrabold ${
-          isUnassessed ? 'text-content-muted' : 'text-[#6542C8] dark:text-[#D5C7FF]'
-        }`}
+        className={`absolute text-center tabular-nums font-bold ${
+          size <= 96 ? 'text-base' : 'text-xl'
+        } ${isUnassessed ? 'text-content-muted' : 'text-content-primary'}`}
       >
         {displayLabel}
       </span>

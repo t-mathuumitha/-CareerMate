@@ -151,12 +151,12 @@ export function ResourcesPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search resources, skills..."
-                className="min-h-[44px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+                className="min-h-[44px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs text-content-primary focus:border-[#174B3A] focus:outline-none"
               />
             </div>
             <Link
               to="/notes"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-xs font-bold text-[#6542C8] transition hover:bg-[#E9DFFF]/50 dark:text-[#D5C7FF] dark:hover:bg-[#2F2957]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 text-xs font-bold text-[#174B3A] transition hover:bg-[#E3EDE6]/50 dark:text-[#83A98C] dark:hover:bg-[#21372E]"
             >
               <NotebookPen className="h-4 w-4" /> My Study Notes
             </Link>
@@ -172,7 +172,7 @@ export function ResourcesPage() {
         )}
 
         {/* External-Only Transparency Banner (Figma Page 07) */}
-        <div className="flex items-start gap-2.5 rounded-2xl bg-[#B9C8FF]/45 p-3.5 text-xs font-medium text-[#242344] dark:bg-[#27335C] dark:text-[#E9DFFF]">
+        <div className="flex items-start gap-2.5 rounded-2xl bg-[#E3EDE6]/45 p-3.5 text-xs font-medium text-[#20352C] dark:bg-[#21372E] dark:text-[#EBD6A5]">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             External study links open in a new tab. After studying, complete the resource quiz to record verified quiz scores, earn XP, and automatically sync matching roadmap activities.
@@ -186,7 +186,7 @@ export function ResourcesPage() {
             onClick={() => setSelectedCategory('all')}
             className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
               selectedCategory === 'all'
-                ? 'bg-[#6542C8] text-white'
+                ? 'bg-[#174B3A] text-white'
                 : 'border border-border-subtle bg-surface text-content-secondary hover:bg-surface-muted'
             }`}
           >
@@ -199,7 +199,7 @@ export function ResourcesPage() {
               onClick={() => setSelectedCategory(cat.id)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                 selectedCategory === cat.id
-                  ? 'bg-[#6542C8] text-white'
+                  ? 'bg-[#174B3A] text-white'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:bg-surface-muted'
               }`}
             >
@@ -232,13 +232,13 @@ export function ResourcesPage() {
                   key={res.id}
                   className={`flex flex-col justify-between rounded-[18px] border bg-surface p-5 shadow-card transition ${
                     isJustVisited
-                      ? 'border-[#6542C8] ring-2 ring-[#6542C8]/20'
+                      ? 'border-[#174B3A] ring-2 ring-[#174B3A]/20'
                       : 'border-border-subtle'
                   }`}
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                      <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                         {res.skill_name}
                       </span>
                       <span className="capitalize text-content-muted">
@@ -258,15 +258,15 @@ export function ResourcesPage() {
                     {attempted && bestScore !== null ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-bold">
                         {isMastered ? (
-                          <span className="inline-flex items-center gap-1 text-[#175A3E] dark:text-emerald-300">
+                          <span className="inline-flex items-center gap-1 text-[#174B3A] dark:text-[#C7DDD0]">
                             <Award className="h-3.5 w-3.5" /> Mastered · Best {Math.round(bestScore)}%
                           </span>
                         ) : isPassed ? (
-                          <span className="inline-flex items-center gap-1 text-[#6542C8] dark:text-[#D5C7FF]">
+                          <span className="inline-flex items-center gap-1 text-[#174B3A] dark:text-[#83A98C]">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Passed · Best {Math.round(bestScore)}%
                           </span>
                         ) : (
-                          <span className="text-[#7A5600] dark:text-amber-300">
+                          <span className="text-[#20352C] dark:text-[#EBD6A5]">
                             Needs Review · Best {Math.round(bestScore)}%
                           </span>
                         )}
@@ -276,7 +276,7 @@ export function ResourcesPage() {
                         </span>
                       </div>
                     ) : isJustVisited ? (
-                      <div className="mt-3 rounded-xl bg-[#E9DFFF]/70 px-3 py-2 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                      <div className="mt-3 rounded-xl bg-[#E3EDE6]/70 px-3 py-2 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                         Finished studying? Take the quick {res.quiz_question_count ?? 3}-question quiz below!
                       </div>
                     ) : null}
@@ -293,7 +293,7 @@ export function ResourcesPage() {
                             e.target.value as 'not_started' | 'in_progress' | 'completed'
                           )
                         }
-                        className="rounded-xl border border-border-subtle bg-surface-muted px-2.5 py-1.5 text-[11px] font-bold text-content-primary focus:border-[#6542C8] focus:outline-none"
+                        className="rounded-xl border border-border-subtle bg-surface-muted px-2.5 py-1.5 text-[11px] font-bold text-content-primary focus:border-[#174B3A] focus:outline-none"
                       >
                         <option value="not_started">Not started</option>
                         <option value="in_progress">In progress</option>
@@ -306,7 +306,7 @@ export function ResourcesPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => void handleVisitResource(res)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-bold text-[#6542C8] hover:bg-[#E9DFFF]/50 dark:text-[#D5C7FF] dark:hover:bg-[#2F2957]"
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-bold text-[#174B3A] hover:bg-[#E3EDE6]/50 dark:text-[#83A98C] dark:hover:bg-[#21372E]"
                         >
                           Visit Resource <ExternalLink className="h-3.5 w-3.5" />
                         </a>
@@ -322,8 +322,8 @@ export function ResourcesPage() {
                         aria-label={`${attempted ? 'Retake Quiz' : 'Take Quiz'} for ${res.title}`}
                         className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                           isJustVisited || !attempted
-                            ? 'bg-[#6542C8] text-white hover:bg-[#5635B3]'
-                            : 'bg-[#E9DFFF] text-[#6542C8] hover:bg-[#dcccff] dark:bg-[#2F2957] dark:text-[#D5C7FF] dark:hover:bg-[#3a3369]'
+                            ? 'bg-[#174B3A] text-white hover:bg-[#113A2C]'
+                            : 'bg-[#E3EDE6] text-[#174B3A] hover:bg-[#D2E2D7] dark:bg-[#21372E] dark:text-[#83A98C] dark:hover:bg-[#2A473B]'
                         }`}
                       >
                         <ClipboardCheck className="h-4 w-4" />
@@ -336,9 +336,9 @@ export function ResourcesPage() {
                         type="button"
                         onClick={() => setActiveNoteResource(res)}
                         aria-label={`Add or view notes for ${res.title}`}
-                        className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface-main px-3 py-2 text-xs font-bold text-content-primary transition hover:border-[#6542C8]/50 hover:bg-[#E9DFFF]/40 dark:hover:bg-[#2F2957]"
+                        className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface-main px-3 py-2 text-xs font-bold text-content-primary transition hover:border-[#174B3A]/50 hover:bg-[#E3EDE6]/40 dark:hover:bg-[#21372E]"
                       >
-                        <NotebookPen className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#D5C7FF]" />
+                        <NotebookPen className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
                         {(res.notes_count ?? 0) > 0 ? `Notes (${res.notes_count})` : 'Notes'}
                       </button>
                     </div>

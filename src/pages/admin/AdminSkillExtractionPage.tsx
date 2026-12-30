@@ -133,14 +133,14 @@ export function AdminSkillExtractionPage() {
         </div>
 
         {/* Formula Transparency Banner (Figma Page 10) */}
-        <div className="rounded-[20px] bg-gradient-to-r from-[#6542C8] to-[#8C68EB] p-5 text-white shadow-card">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#E9DFFF]">
+        <div className="rounded-xl bg-[#174B3A] p-5 text-[#FFFFFF]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#EBD6A5]">
             Proposed Skill Weighting Methodology
           </p>
           <p className="mt-1 text-lg font-extrabold sm:text-2xl">
             Skill Weight = 0.50 (Frequency) + 0.30 (Recency) + 0.20 (Emphasis)
           </p>
-          <p className="mt-1.5 text-xs text-[#E9DFFF]">
+          <p className="mt-1.5 text-xs text-[#EBD6A5]">
             Each factor is normalized to a 0–1 scale, and normalized weights sum to 1.00 across active QA framework skills.
             Coefficients are documented as initial project design choices, not universal industry constants.
           </p>
@@ -155,7 +155,7 @@ export function AdminSkillExtractionPage() {
               onClick={() => setStatusFilter(tab)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
                 statusFilter === tab
-                  ? 'bg-[#6542C8] text-white'
+                  ? 'bg-[#174B3A] text-white'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:bg-surface-muted'
               }`}
             >
@@ -198,7 +198,7 @@ export function AdminSkillExtractionPage() {
                       <td className="px-4 py-3">{w.frequency_norm.toFixed(2)}</td>
                       <td className="px-4 py-3">{w.recency_norm.toFixed(2)}</td>
                       <td className="px-4 py-3">{w.emphasis_norm.toFixed(2)}</td>
-                      <td className="px-4 py-3 font-extrabold text-[#6542C8] dark:text-[#B49BFF]">
+                      <td className="px-4 py-3 font-extrabold text-[#174B3A] dark:text-[#83A98C]">
                         {w.calculated_weight.toFixed(3)}
                       </td>
                       <td className="px-4 py-3 font-semibold">{(w.normalized_weight * 100).toFixed(1)}%</td>
@@ -206,8 +206,8 @@ export function AdminSkillExtractionPage() {
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
                             w.review_status === 'approved' || w.review_status === 'overridden'
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
-                              : 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
+                              : 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                           }`}
                         >
                           {w.review_status.replace('_', ' ')}

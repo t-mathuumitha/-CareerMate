@@ -255,10 +255,10 @@ export function ResumeAnalyzerPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#E9DFFF] px-3 py-0.5 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="rounded-full bg-[#E3EDE6] px-3 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                 {comparison.career_role_title}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#D9F4E8] px-3 py-0.5 text-[11px] font-semibold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDE6] px-3 py-0.5 text-[11px] font-semibold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]">
                 <ShieldCheck className="h-3 w-3" /> Private Database Storage
               </span>
             </div>
@@ -294,7 +294,7 @@ export function ResumeAnalyzerPage() {
             <div className="space-y-4">
               <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div className="flex min-w-0 items-start gap-3.5">
-                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                     <FileText className="h-6 w-6" />
                   </span>
                   <div className="min-w-0">
@@ -302,7 +302,7 @@ export function ResumeAnalyzerPage() {
                       <h2 className="truncate text-base font-extrabold text-content-primary">
                         {activeResume.original_filename}
                       </h2>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#D9F4E8] px-2.5 py-0.5 text-[11px] font-bold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]">
                         <CheckCircle2 className="h-3 w-3" /> Text Extracted
                       </span>
                     </div>
@@ -378,7 +378,7 @@ export function ResumeAnalyzerPage() {
               </div>
 
               {activeResume.extraction_warning && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#FFF0C2] p-3 text-xs text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]">
+                <div className="flex items-start gap-2.5 rounded-xl bg-[#E3EDE6] p-3 text-xs text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{activeResume.extraction_warning}</span>
                 </div>
@@ -394,11 +394,11 @@ export function ResumeAnalyzerPage() {
               onDrop={handleDrop}
               className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition sm:p-10 ${
                 dragActive
-                  ? 'border-[#6542C8] bg-[#E9DFFF]/50 dark:bg-[#2F2957]/60'
+                  ? 'border-[#174B3A] bg-[#E3EDE6]/50 dark:bg-[#21372E]/60'
                   : 'border-border-strong bg-surface-muted/30'
               }`}
             >
-              <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                 <Upload className="h-7 w-7" />
               </span>
               <h2 className="mt-4 text-lg font-extrabold text-content-primary">
@@ -428,7 +428,7 @@ export function ResumeAnalyzerPage() {
               role="alert"
               className={`mt-4 flex items-start gap-3 rounded-xl border p-3.5 text-xs ${
                 uploadError.isScanned
-                  ? 'border-amber-300 bg-[#FFF0C2] text-[#7A5900] dark:border-amber-700 dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+                  ? 'border-amber-300 bg-[#E3EDE6] text-[#20352C] dark:border-amber-700 dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                   : 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200'
               }`}
             >
@@ -476,8 +476,8 @@ export function ResumeAnalyzerPage() {
 
         {/* Analyzing Loading State */}
         {analyzing && (
-          <div className="rounded-[20px] border border-[#6542C8]/30 bg-[#E9DFFF]/50 p-6 text-center dark:border-[#9B7AEA]/40 dark:bg-[#2F2957]/50">
-            <Sparkles className="mx-auto h-7 w-7 animate-pulse text-[#6542C8] dark:text-[#D5C7FF]" />
+          <div className="rounded-[20px] border border-[#174B3A]/30 bg-[#E3EDE6]/50 p-6 text-center dark:border-[#3B574B]/40 dark:bg-[#21372E]/50">
+            <Sparkles className="mx-auto h-7 w-7 animate-pulse text-[#174B3A] dark:text-[#83A98C]" />
             <h2 className="mt-3 text-base font-extrabold text-content-primary">
               Analyzing your resume against {comparison.career_role_title} standards…
             </h2>
@@ -507,7 +507,7 @@ export function ResumeAnalyzerPage() {
                     onClick={() => setActiveTab(tab.key)}
                     className={`rounded-full px-4 py-2 text-xs font-bold transition ${
                       active
-                        ? 'bg-[#6542C8] text-white shadow-sm'
+                        ? 'bg-[#174B3A] text-white shadow-sm'
                         : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
                     }`}
                   >
@@ -545,13 +545,13 @@ export function ResumeAnalyzerPage() {
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <section className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
                     <h3 className="flex items-center gap-2 text-sm font-extrabold text-content-primary">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <CheckCircle2 className="h-4 w-4 text-[#1E4637] dark:text-[#C7DDD0]" />
                       Identified Strengths
                     </h3>
                     <ul className="mt-3 space-y-2 text-xs leading-relaxed text-content-secondary">
                       {selectedAnalysis.strengths.map((s, idx) => (
-                        <li key={idx} className="flex items-start gap-2 rounded-xl bg-[#D9F4E8]/55 px-3 py-2 text-[#175A3E] dark:bg-[#183A31]/70 dark:text-emerald-200">
-                          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
+                        <li key={idx} className="flex items-start gap-2 rounded-xl bg-[#E3EDE6]/55 px-3 py-2 text-[#174B3A] dark:bg-[#21372E]/70 dark:text-[#C7DDD0]">
+                          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A] dark:bg-[#83A98C]" />
                           <span>{s}</span>
                         </li>
                       ))}
@@ -565,7 +565,7 @@ export function ResumeAnalyzerPage() {
                     </h3>
                     <ul className="mt-3 space-y-2 text-xs leading-relaxed text-content-secondary">
                       {selectedAnalysis.improvement_areas.map((area, idx) => (
-                        <li key={idx} className="flex items-start gap-2 rounded-xl bg-[#FFF0C2]/70 px-3 py-2 text-[#7A5900] dark:bg-[#3D3522]/80 dark:text-[#FFF0C2]">
+                        <li key={idx} className="flex items-start gap-2 rounded-xl bg-[#E3EDE6]/70 px-3 py-2 text-[#20352C] dark:bg-[#342C1C]/80 dark:text-[#EBD6A5]">
                           <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
                           <span>{area}</span>
                         </li>
@@ -590,7 +590,7 @@ export function ResumeAnalyzerPage() {
                             <span
                               key={idx}
                               title={sk.evidence_excerpt}
-                              className="rounded-full bg-[#E9DFFF] px-2.5 py-1 text-[11px] font-semibold text-[#5233AA] dark:bg-[#2F2957] dark:text-[#D5C7FF]"
+                              className="rounded-full bg-[#E3EDE6] px-2.5 py-1 text-[11px] font-semibold text-[#20352C] dark:bg-[#21372E] dark:text-[#83A98C]"
                             >
                               {sk.skill_name}
                             </span>
@@ -610,7 +610,7 @@ export function ResumeAnalyzerPage() {
                             <span
                               key={idx}
                               title={sk.evidence_excerpt}
-                              className="rounded-full bg-[#B9C8FF]/55 px-2.5 py-1 text-[11px] font-semibold text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]"
+                              className="rounded-full bg-[#E3EDE6]/55 px-2.5 py-1 text-[11px] font-semibold text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]"
                             >
                               {sk.skill_name}
                             </span>
@@ -638,7 +638,7 @@ export function ResumeAnalyzerPage() {
 
             {activeTab === 'roadmap' && (
               <div className="space-y-4">
-                <div className="flex flex-col justify-between gap-3 rounded-[18px] border border-[#6542C8]/30 bg-[#E9DFFF]/50 p-4 sm:flex-row sm:items-center dark:border-[#9B7AEA]/40 dark:bg-[#2F2957]/50">
+                <div className="flex flex-col justify-between gap-3 rounded-[18px] border border-[#174B3A]/30 bg-[#E3EDE6]/50 p-4 sm:flex-row sm:items-center dark:border-[#3B574B]/40 dark:bg-[#21372E]/50">
                   <div>
                     <h3 className="text-sm font-extrabold text-content-primary">
                       Non-Destructive Roadmap Alignment
@@ -662,10 +662,10 @@ export function ResumeAnalyzerPage() {
                       item.overlap_type === 'both_missing_or_weak'
                         ? { label: 'Resume + Assessment Priority', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200' }
                         : item.overlap_type === 'resume_gap_only'
-                          ? { label: 'Add Evidence on CV', cls: 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]' }
+                          ? { label: 'Add Evidence on CV', cls: 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]' }
                           : item.overlap_type === 'assessment_gap_only'
-                            ? { label: 'Practice Deeper', cls: 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]' }
-                            : { label: 'Aligned Strength', cls: 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200' }
+                            ? { label: 'Practice Deeper', cls: 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]' }
+                            : { label: 'Aligned Strength', cls: 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]' }
                     return (
                       <article
                         key={item.skill_id}
@@ -693,7 +693,7 @@ export function ResumeAnalyzerPage() {
                             <button
                               type="button"
                               onClick={() => navigate(`/roadmap?stage=${item.roadmap_activity_id}`)}
-                              className="inline-flex items-center gap-1 font-bold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                              className="inline-flex items-center gap-1 font-bold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                             >
                               Stage {item.roadmap_stage_order} <ArrowRight className="h-3 w-3" />
                             </button>
@@ -717,7 +717,7 @@ export function ResumeAnalyzerPage() {
           </div>
         ) : (
           <div className="rounded-[20px] border border-border-subtle bg-surface p-8 text-center shadow-card">
-            <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+            <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
               <FileSearch className="h-7 w-7" />
             </span>
             <h2 className="mt-4 text-lg font-extrabold text-content-primary">

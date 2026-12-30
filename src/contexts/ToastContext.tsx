@@ -38,9 +38,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => {
           const styleMap: Record<ToastVariant, string> = {
             success:
-              'border-emerald-300 bg-[#D9F4E8] text-[#175A3E] dark:border-emerald-700 dark:bg-[#183A31] dark:text-emerald-200',
+              'border-[#83A98C] bg-[#E3EDE6] text-[#174B3A] dark:border-[#345447] dark:bg-[#21372E] dark:text-[#C7DDD0]',
             error:
-              'border-red-300 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-950/90 dark:text-red-200',
+              'border-[#E4BFC3] bg-[#F8E9EA] text-[#842632] dark:border-[#5A3237] dark:bg-[#382023] dark:text-[#F0C2C7]',
             info:
               'border-border-strong bg-surface-elevated text-content-primary',
           }
@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-float ${styleMap[t.variant]}`}
+              className={`pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold shadow-float ${styleMap[t.variant]}`}
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span className="flex-1 break-words">{t.message}</span>

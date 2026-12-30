@@ -49,29 +49,29 @@ export function OnboardingPage() {
   return (
     <div className="min-h-screen bg-surface-main px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-4xl">
-        {/* Top Onboarding Stepper (Figma Page 03) */}
-        <header className="flex flex-wrap items-center justify-between gap-4">
+        {/* Top Onboarding Stepper */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-4">
           <Logo size="md" />
           <div className="flex items-center gap-2 text-xs font-semibold">
-            <span className="rounded-full bg-[#6542C8] px-3 py-1 text-white">1 Profile</span>
-            <span className="rounded-full bg-surface-muted px-3 py-1 text-content-muted">2 Career Role</span>
-            <span className="rounded-full bg-surface-muted px-3 py-1 text-content-muted">3 Dashboard</span>
+            <span className="rounded-md bg-accent px-2.5 py-1 text-[#FFFFFF] tabular-nums">1 Profile</span>
+            <span className="rounded-md bg-sage-wash px-2.5 py-1 text-content-muted tabular-nums">2 Career Role</span>
+            <span className="rounded-md bg-sage-wash px-2.5 py-1 text-content-muted tabular-nums">3 Dashboard</span>
             <ThemeToggle />
           </div>
         </header>
 
-        <div className="mt-8 rounded-[24px] border border-border-subtle bg-surface p-6 shadow-card sm:p-10">
-          <h1 className="text-2xl font-extrabold text-content-primary sm:text-3xl">
+        <div className="mt-8 rounded-xl border border-border-subtle bg-surface-card p-6 shadow-card sm:p-10">
+          <h1 className="font-editorial text-2xl font-semibold tracking-tight text-content-primary sm:text-3xl">
             Set up your profile
           </h1>
-          <p className="mt-1 text-sm text-content-secondary">
-            Tell us a little about yourself. This helps personalise your CareerMate journey.
+          <p className="mt-1.5 text-sm text-content-secondary">
+            Tell us a little about yourself. This helps personalize your CareerMate journey.
           </p>
 
           <form onSubmit={handleSave} className="mt-6 space-y-6">
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-surface-muted p-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#C5B3FF]">
-                <UserCheck className="h-7 w-7" />
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border-subtle bg-surface-secondary p-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-sage-wash text-sage-ink">
+                <UserCheck className="h-6 w-6" />
               </div>
               <div>
                 <p className="text-sm font-bold text-content-primary">{user?.email}</p>
@@ -121,7 +121,7 @@ export function OnboardingPage() {
               />
             </div>
 
-            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-3 border-t border-border-subtle pt-5 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={() => navigate('/career-role')}>
                 Skip for now
               </Button>

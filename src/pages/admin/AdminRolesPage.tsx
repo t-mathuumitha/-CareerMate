@@ -213,7 +213,7 @@ export function AdminRolesPage() {
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
                           r.status === 'active'
-                            ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                            ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                             : r.status === 'archived'
                               ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-200'
                               : 'bg-surface-muted text-content-muted'
@@ -275,7 +275,7 @@ export function AdminRolesPage() {
               {qaRole.categories.map((cat) => (
                 <span
                   key={cat.id}
-                  className="rounded-full bg-[#E9DFFF] px-3 py-1 text-xs font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]"
+                  className="rounded-full bg-[#E3EDE6] px-3 py-1 text-xs font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]"
                 >
                   {cat.name} ({cat.skill_count} skills)
                 </span>
@@ -315,7 +315,7 @@ export function AdminRolesPage() {
                         setSynonymSkill(s)
                         setSynonymText('')
                       }}
-                      className="rounded-full bg-[#E9DFFF] px-2 py-0.5 text-[10px] font-bold text-[#6542C8] hover:brightness-95 dark:bg-[#2F2957] dark:text-[#D5C7FF]"
+                      className="rounded-full bg-[#E3EDE6] px-2 py-0.5 text-[10px] font-bold text-[#174B3A] hover:brightness-95 dark:bg-[#21372E] dark:text-[#83A98C]"
                     >
                       + Synonym
                     </button>

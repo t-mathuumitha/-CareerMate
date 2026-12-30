@@ -8,13 +8,13 @@ interface ResumeSuggestionsPanelProps {
 
 function getSectionStatusBadge(status: string) {
   if (status === 'strong') {
-    return 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+    return 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
   }
   if (status === 'adequate') {
-    return 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]'
+    return 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]'
   }
   if (status === 'needs_improvement') {
-    return 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+    return 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
   }
   return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
 }
@@ -24,7 +24,7 @@ function getPriorityBadge(priority: 'high' | 'medium' | 'low') {
     return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
   }
   if (priority === 'medium') {
-    return 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+    return 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
   }
   return 'bg-surface-muted text-content-secondary'
 }
@@ -37,7 +37,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-content-primary">
-              <FileEdit className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+              <FileEdit className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
               Grounded Rewrite Examples
             </h3>
             <p className="mt-0.5 text-xs text-content-secondary">
@@ -57,7 +57,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
                 key={idx}
                 className="rounded-2xl border border-border-subtle bg-surface-muted/30 p-4"
               >
-                <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                   {rw.section}
                 </span>
                 <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -69,8 +69,8 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
                       {rw.original_excerpt}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#6542C8]/30 bg-[#E9DFFF]/35 p-3 dark:border-[#9B7AEA]/40 dark:bg-[#2F2957]/45">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#6542C8] dark:text-[#D5C7FF]">
+                  <div className="rounded-xl border border-[#174B3A]/30 bg-[#E3EDE6]/35 p-3 dark:border-[#3B574B]/40 dark:bg-[#21372E]/45">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#174B3A] dark:text-[#83A98C]">
                       Suggested Rewrite
                     </p>
                     <p className="mt-1 text-xs font-medium leading-relaxed text-content-primary">
@@ -93,7 +93,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
       {/* Actionable Recommendations */}
       <section className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-content-primary">
-          <Lightbulb className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+          <Lightbulb className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
           Actionable Recommendations ({analysis.recommendations.length})
         </h3>
         <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -103,7 +103,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
               className="rounded-xl border border-border-subtle bg-surface-muted/30 p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                <span className="text-[11px] font-bold text-[#174B3A] dark:text-[#83A98C]">
                   {rec.category}
                 </span>
                 <span
@@ -172,7 +172,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
           <h3 className="flex items-center gap-2 text-sm font-extrabold text-content-primary">
-            <Sparkles className="h-4 w-4 text-[#6542C8] dark:text-[#B49BFF]" />
+            <Sparkles className="h-4 w-4 text-[#174B3A] dark:text-[#83A98C]" />
             Missing Role Keywords
           </h3>
           {analysis.missing_keywords.length === 0 ? (
@@ -202,7 +202,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
         <section className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-content-primary">Grammar & Clarity Review</h3>
-            <span className="rounded-full bg-[#D9F4E8] px-2.5 py-0.5 text-xs font-extrabold text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200">
+            <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-xs font-extrabold text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]">
               {analysis.grammar_clarity.score.toFixed(0)} / 100
             </span>
           </div>
@@ -230,7 +230,7 @@ export function ResumeSuggestionsPanel({ analysis }: ResumeSuggestionsPanelProps
               <ul className="mt-1.5 space-y-1.5 text-xs text-content-secondary">
                 {analysis.grammar_clarity.clarity_tips.map((tip, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1E4637] dark:text-[#C7DDD0]" />
                     <span>{tip}</span>
                   </li>
                 ))}

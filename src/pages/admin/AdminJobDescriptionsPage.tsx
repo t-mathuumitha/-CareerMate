@@ -201,7 +201,7 @@ export function AdminJobDescriptionsPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card">
             <p className="text-xs font-semibold text-content-muted">Collection progress</p>
-            <p className="mt-1 text-2xl font-extrabold text-[#6542C8] dark:text-[#B49BFF]">
+            <p className="mt-1 text-2xl font-extrabold text-[#174B3A] dark:text-[#83A98C]">
               {jds.length} of ~50 target
             </p>
             <div className="mt-3">
@@ -217,7 +217,7 @@ export function AdminJobDescriptionsPage() {
             </p>
           </div>
 
-          <div className="rounded-[18px] border border-border-subtle bg-[#FFF0C2] p-5 text-[#7A5900] shadow-card dark:bg-[#3D3522] dark:text-[#FFF0C2]">
+          <div className="rounded-[18px] border border-border-subtle bg-[#E3EDE6] p-5 text-[#20352C] shadow-card dark:bg-[#342C1C] dark:text-[#EBD6A5]">
             <p className="text-xs font-bold">Data Ethics Notice</p>
             <p className="mt-1 text-xs leading-relaxed">
               Starter records represent an illustrative sample dataset pending verified industry job postings.
@@ -234,14 +234,14 @@ export function AdminJobDescriptionsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter job descriptions..."
-              className="min-h-[42px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[42px] w-full rounded-full border border-border-subtle bg-surface pl-10 pr-4 text-xs focus:border-[#174B3A] focus:outline-none"
             />
           </div>
           <select
             aria-label="Filter by source platform"
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="min-h-[42px] rounded-full border border-border-subtle bg-surface px-4 text-xs font-semibold text-content-secondary focus:border-[#6542C8] focus:outline-none"
+            className="min-h-[42px] rounded-full border border-border-subtle bg-surface px-4 text-xs font-semibold text-content-secondary focus:border-[#174B3A] focus:outline-none"
           >
             {PLATFORM_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -270,21 +270,21 @@ export function AdminJobDescriptionsPage() {
                     key={jd.id}
                     onClick={() => setSelectedJd(jd)}
                     className={`cursor-pointer transition ${
-                      selectedJd?.id === jd.id ? 'bg-[#E9DFFF]/45 dark:bg-[#2F2957]/60' : 'hover:bg-surface-muted/30'
+                      selectedJd?.id === jd.id ? 'bg-[#E3EDE6]/45 dark:bg-[#21372E]/60' : 'hover:bg-surface-muted/30'
                     }`}
                   >
                     <td className="px-4 py-3 font-bold text-content-primary">{jd.job_title}</td>
                     <td className="px-4 py-3 text-content-secondary">
                       {jd.company}{' '}
                       {jd.is_sample_data && (
-                        <span className="ml-1 rounded-full bg-[#FFF0C2] px-2 py-0.5 text-[10px] font-bold text-[#7A5900]">
+                        <span className="ml-1 rounded-full bg-[#E3EDE6] px-2 py-0.5 text-[10px] font-bold text-[#20352C]">
                           Sample
                         </span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-content-muted">{jd.published_or_collected_date}</td>
                     <td className="px-4 py-3 text-content-secondary">{jd.source_platform}</td>
-                    <td className="px-4 py-3 font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                    <td className="px-4 py-3 font-bold text-[#174B3A] dark:text-[#83A98C]">
                       {jd.extracted_skill_count}
                     </td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
@@ -327,7 +327,7 @@ export function AdminJobDescriptionsPage() {
                     href={selectedSafeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                    className="inline-flex items-center gap-1 font-semibold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                   >
                     <ExternalLink className="h-3 w-3" /> Open Source ({selectedJd.source_platform})
                   </a>
@@ -375,7 +375,7 @@ export function AdminJobDescriptionsPage() {
               type="button"
               onClick={() => setMode('url')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
-                mode === 'url' ? 'border-[#6542C8] bg-[#E9DFFF] text-[#6542C8]' : 'border-border-subtle'
+                mode === 'url' ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A]' : 'border-border-subtle'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" /> Import from URL
@@ -384,7 +384,7 @@ export function AdminJobDescriptionsPage() {
               type="button"
               onClick={() => setMode('paste')}
               className={`rounded-xl border px-3 py-2 text-xs font-bold ${
-                mode === 'paste' ? 'border-[#6542C8] bg-[#E9DFFF] text-[#6542C8]' : 'border-border-subtle'
+                mode === 'paste' ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A]' : 'border-border-subtle'
               }`}
             >
               Paste JD Text
@@ -393,7 +393,7 @@ export function AdminJobDescriptionsPage() {
               type="button"
               onClick={() => setMode('upload')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
-                mode === 'upload' ? 'border-[#6542C8] bg-[#E9DFFF] text-[#6542C8]' : 'border-border-subtle'
+                mode === 'upload' ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A]' : 'border-border-subtle'
               }`}
             >
               <Upload className="h-3.5 w-3.5" /> Upload PDF / DOCX / TXT
@@ -425,7 +425,7 @@ export function AdminJobDescriptionsPage() {
               </p>
 
               {fetchPreview && fetchPreview.status === 'ok' && (
-                <div className="rounded-xl border border-[#6542C8]/30 bg-[#E9DFFF]/50 p-3 text-xs text-content-primary dark:bg-[#2F2957]/60">
+                <div className="rounded-xl border border-[#174B3A]/30 bg-[#E3EDE6]/50 p-3 text-xs text-content-primary dark:bg-[#21372E]/60">
                   <p className="font-bold">
                     Preview extracted from {fetchPreview.source_platform} (
                     {fetchPreview.extraction_method === 'json_ld' ? 'JSON-LD JobPosting' : 'HTML text fallback'})
@@ -437,7 +437,7 @@ export function AdminJobDescriptionsPage() {
               {fetchPreview && fetchPreview.status === 'fallback_required' && (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-xl border border-[#E5C158] bg-[#FFF0C2] p-3 text-xs text-[#7A5900] dark:border-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]"
+                  className="space-y-2 rounded-xl border border-[#EBD6A5] bg-[#F7EED7] p-3 text-xs text-[#6C4E12] dark:border-[#52452B]/60 dark:bg-[#342C1C] dark:text-[#EBD6A5]"
                 >
                   <p className="font-bold">Direct URL fetch unavailable ({fetchPreview.source_platform})</p>
                   <p className="text-[11px] leading-relaxed">{fetchPreview.message}</p>
@@ -501,7 +501,7 @@ export function AdminJobDescriptionsPage() {
                     ? 'Click "Fetch Preview" above to populate text, or switch to Paste JD Text / PDF Upload.'
                     : 'Paste full QA Engineer requirements...'
                 }
-                className="mt-1 w-full rounded-xl border border-border-subtle bg-surface p-3 text-xs focus:border-[#6542C8] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-border-subtle bg-surface p-3 text-xs focus:border-[#174B3A] focus:outline-none"
                 required={mode === 'paste'}
               />
             </div>
@@ -522,7 +522,7 @@ export function AdminJobDescriptionsPage() {
               type="checkbox"
               checked={isSampleData}
               onChange={(e) => setIsSampleData(e.target.checked)}
-              className="h-4 w-4 accent-[#6542C8]"
+              className="h-4 w-4 accent-[#174B3A]"
             />
             Mark this record as illustrative sample data (not verified external job posting)
           </label>

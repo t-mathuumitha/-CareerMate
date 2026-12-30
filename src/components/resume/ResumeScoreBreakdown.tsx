@@ -69,7 +69,7 @@ export function ResumeScoreBreakdown({ breakdown, comparison }: ResumeScoreBreak
       <div className="rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card sm:p-5">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+            <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
               <Info className="h-4 w-4" />
             </span>
             <div>
@@ -123,7 +123,7 @@ export function ResumeScoreBreakdown({ breakdown, comparison }: ResumeScoreBreak
           <button
             type="button"
             onClick={() => setShowFormulas((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#174B3A] hover:underline dark:text-[#83A98C]"
             aria-expanded={showFormulas}
           >
             {showFormulas ? (

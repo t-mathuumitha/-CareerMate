@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import { Button, Input, Logo, ThemeToggle } from '../../components/ui'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
@@ -52,8 +52,8 @@ export function RegisterPage() {
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-surface-main lg:grid-cols-12">
-      {/* Left Brand Panel (Figma Page 03 Split) */}
-      <div className="flex flex-col justify-between bg-gradient-to-br from-[#6542C8] to-[#5233AA] p-6 text-white sm:p-10 lg:col-span-5">
+      {/* Left Brand Panel — Solid Deep Burgundy */}
+      <div className="flex flex-col justify-between bg-[#174B3A] p-6 text-[#FFFFFF] sm:p-10 lg:col-span-5 lg:p-12">
         <div className="flex items-center justify-between">
           <Link to="/">
             <Logo size="md" variant="hero" />
@@ -61,49 +61,59 @@ export function RegisterPage() {
         </div>
 
         <div className="my-8 space-y-5">
-          <span className="inline-block rounded-full bg-[#FFF0C2] px-3 py-1 text-xs font-bold text-[#242344]">
-            Internship Era: ON 🔥
-          </span>
-          <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">
-            Create your CareerMate account
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#EBD6A5]">
+            New Student Account
+          </p>
+          <h1 className="font-editorial text-3xl font-semibold leading-tight sm:text-4xl">
+            Create your CareerMate account.
           </h1>
-          <p className="text-sm text-[#E9DFFF]">
-            Join university students building clear, evidence-backed readiness for IT roles.
+          <p className="max-w-sm text-sm leading-relaxed text-[#FFFFFF]/82">
+            Build clear, evidence-backed readiness for your target IT role with structured
+            assessments and transparent skill weighting.
           </p>
 
-          <div className="space-y-3 pt-2">
-            <div className="rounded-xl bg-[#9B7AEA]/40 px-4 py-3 text-xs font-semibold backdrop-blur-sm">
-              🎯 Assess your QA Engineer skills
-            </div>
-            <div className="rounded-xl bg-[#B9C8FF] px-4 py-3 text-xs font-bold text-[#242344]">
-              🔍 See your industry skill gaps
-            </div>
-            <div className="rounded-xl bg-[#FFF0C2] px-4 py-3 text-xs font-bold text-[#242344]">
-              🏅 Earn XP, streaks and badges
-            </div>
-          </div>
+          <ul className="space-y-3 border-t border-white/15 pt-5 text-xs font-medium text-[#FFFFFF]/90">
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#EBD6A5]" />
+              <span>Assess your QA Engineer skills across key categories</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#EBD6A5]" />
+              <span>Inspect weighted industry skill gaps with honest status labels</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#EBD6A5]" />
+              <span>Earn XP, streaks, and milestones as you improve</span>
+            </li>
+          </ul>
         </div>
 
-        <p className="text-xs text-[#E9DFFF]/80">Your Future. Your Journey. Your Era.</p>
+        <p className="text-xs text-[#EBD6A5]/75">
+          CareerMate · Evidence-based career readiness
+        </p>
       </div>
 
       {/* Right Form Panel */}
       <div className="flex flex-col justify-center px-5 py-10 sm:px-10 lg:col-span-7">
         <div className="mx-auto w-full max-w-md space-y-6">
           <div className="flex items-center justify-between">
-            <Link to="/" className="text-xs font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]">
-              ← Back to Home
+            <Link to="/login" className="text-xs font-semibold text-accent-text hover:underline">
+              ← Back to Login
             </Link>
             <ThemeToggle />
           </div>
 
           <div>
-            <h2 className="text-2xl font-extrabold text-content-primary">Hey, Future Professional! 👋</h2>
-            <p className="mt-1 text-sm text-content-secondary">Create your student account to get started.</p>
+            <h2 className="font-editorial text-3xl font-semibold tracking-tight text-content-primary">
+              Get started
+            </h2>
+            <p className="mt-1.5 text-sm text-content-secondary">
+              Create your student account to begin onboarding.
+            </p>
           </div>
 
           {error && (
-            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 dark:border-red-700 dark:bg-red-950/50 dark:text-red-200">
+            <div role="alert" className="rounded-lg border border-[#E4BFC3] bg-[#F8E9EA] px-4 py-3 text-xs font-semibold text-[#174B3A] dark:border-[#5A3237] dark:bg-[#382023] dark:text-[#F0C2C7]">
               {error}
             </div>
           )}
@@ -160,9 +170,9 @@ export function RegisterPage() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-content-secondary">
+          <p className="border-t border-border-subtle pt-4 text-center text-xs text-content-secondary">
             Already have an account?{' '}
-            <Link to="/login" className="font-bold text-[#6542C8] hover:underline dark:text-[#B49BFF]">
+            <Link to="/login" className="font-semibold text-accent-text hover:underline">
               Login
             </Link>
           </p>

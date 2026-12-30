@@ -77,7 +77,7 @@ export function AdminAssessmentsPage() {
               onClick={() => setTypeFilter(t)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
                 typeFilter === t
-                  ? 'bg-[#6542C8] text-white'
+                  ? 'bg-[#174B3A] text-white'
                   : 'border border-border-subtle bg-surface text-content-secondary'
               }`}
             >
@@ -110,7 +110,7 @@ export function AdminAssessmentsPage() {
                 ) : (
                   filtered.map((q) => (
                     <tr key={q.id} className="hover:bg-surface-muted/30">
-                      <td className="px-4 py-3 font-bold text-[#6542C8] dark:text-[#B49BFF]">Q-{q.id}</td>
+                      <td className="px-4 py-3 font-bold text-[#174B3A] dark:text-[#83A98C]">Q-{q.id}</td>
                       <td className="max-w-md px-4 py-3 font-medium text-content-primary">{q.question_text}</td>
                       <td className="px-4 py-3 text-content-secondary">
                         {q.category_name} · {q.skill_name}
@@ -121,7 +121,7 @@ export function AdminAssessmentsPage() {
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             q.is_active
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                               : 'bg-surface-muted text-content-muted'
                           }`}
                         >

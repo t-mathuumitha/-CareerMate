@@ -299,7 +299,7 @@ export function MockInterviewPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#E9DFFF] px-3 py-0.5 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="rounded-full bg-[#E3EDE6] px-3 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                 {activeSession ? activeSession.career_role_title : overview.default_career_role_title}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-0.5 text-[11px] font-semibold text-content-secondary">
@@ -333,7 +333,7 @@ export function MockInterviewPage() {
             onClick={() => setView('setup')}
             className={`rounded-full px-4 py-2 text-xs font-bold transition ${
               view === 'setup'
-                ? 'bg-[#6542C8] text-white shadow-sm'
+                ? 'bg-[#174B3A] text-white shadow-sm'
                 : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
             }`}
           >
@@ -347,7 +347,7 @@ export function MockInterviewPage() {
               onClick={() => setView('runner')}
               className={`rounded-full px-4 py-2 text-xs font-bold transition ${
                 view === 'runner'
-                  ? 'bg-[#6542C8] text-white shadow-sm'
+                  ? 'bg-[#174B3A] text-white shadow-sm'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
               }`}
             >
@@ -362,7 +362,7 @@ export function MockInterviewPage() {
               onClick={() => setView('report')}
               className={`rounded-full px-4 py-2 text-xs font-bold transition ${
                 view === 'report'
-                  ? 'bg-[#6542C8] text-white shadow-sm'
+                  ? 'bg-[#174B3A] text-white shadow-sm'
                   : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
               }`}
             >
@@ -376,7 +376,7 @@ export function MockInterviewPage() {
             onClick={() => setView('history')}
             className={`rounded-full px-4 py-2 text-xs font-bold transition ${
               view === 'history'
-                ? 'bg-[#6542C8] text-white shadow-sm'
+                ? 'bg-[#174B3A] text-white shadow-sm'
                 : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
             }`}
           >
@@ -414,7 +414,7 @@ export function MockInterviewPage() {
             <div className="rounded-[20px] border border-border-subtle bg-surface p-4 shadow-card sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                  <p className="text-xs font-bold text-[#174B3A] dark:text-[#83A98C]">
                     Question {currentIndex + 1} of {totalQuestions}
                     {currentQuestion.is_follow_up ? ' · Adaptive Follow-Up' : ''}
                   </p>
@@ -459,13 +459,13 @@ export function MockInterviewPage() {
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
                     currentQuestion.question_type === 'technical'
-                      ? 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]'
-                      : 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+                      ? 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]'
+                      : 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
                   }`}
                 >
                   {currentQuestion.question_type}
                 </span>
-                <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[11px] font-bold text-[#5233AA] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold text-[#20352C] dark:bg-[#21372E] dark:text-[#83A98C]">
                   {currentQuestion.competency_focus}
                 </span>
                 {currentQuestion.is_follow_up && (
@@ -506,7 +506,7 @@ export function MockInterviewPage() {
                         ? 'Structure your response using Situation, Task, Action, and Result (using your real coursework or experiences)…'
                         : 'Explain the concept clearly, justify your reasoning, and share any practical example or approach you would apply…'
                     }
-                    className="w-full rounded-2xl border border-border-subtle bg-surface p-4 text-sm leading-relaxed text-content-primary focus:border-[#6542C8] focus:outline-none disabled:opacity-60"
+                    className="w-full rounded-2xl border border-border-subtle bg-surface p-4 text-sm leading-relaxed text-content-primary focus:border-[#174B3A] focus:outline-none disabled:opacity-60"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
                     <span>
@@ -553,8 +553,8 @@ export function MockInterviewPage() {
                 <InterviewFeedbackCard question={currentQuestion} />
 
                 {pendingFollowUp && (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#6542C8]/30 bg-[#E9DFFF]/50 p-4 text-xs dark:border-[#9B7AEA]/40 dark:bg-[#2F2957]/55">
-                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#6542C8] dark:text-[#D5C7FF]" />
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-[#174B3A]/30 bg-[#E3EDE6]/50 p-4 text-xs dark:border-[#3B574B]/40 dark:bg-[#21372E]/55">
+                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#174B3A] dark:text-[#83A98C]" />
                     <div>
                       <p className="font-extrabold text-content-primary">
                         Adaptive Follow-Up Added Next

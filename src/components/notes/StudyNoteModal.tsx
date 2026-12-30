@@ -166,7 +166,7 @@ export function StudyNoteModal({
               setErrorMsg(null)
             }}
             placeholder="e.g., Postman Environment Variables & Assertions"
-            className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-sm text-content-primary focus:border-[#6542C8] focus:outline-none"
+            className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-sm text-content-primary focus:border-[#174B3A] focus:outline-none"
           />
         </div>
 
@@ -182,7 +182,7 @@ export function StudyNoteModal({
               id="study-note-resource"
               value={resourceId}
               onChange={(e) => setResourceId(e.target.value)}
-              className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs font-medium text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs font-medium text-content-primary focus:border-[#174B3A] focus:outline-none"
             >
               <option value="">General Study Note</option>
               {resources.map((r) => (
@@ -204,7 +204,7 @@ export function StudyNoteModal({
               id="study-note-progress"
               value={progressTag}
               onChange={(e) => setProgressTag(e.target.value as StudyNoteProgressTag)}
-              className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[42px] w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-content-primary focus:border-[#174B3A] focus:outline-none"
             >
               {PROGRESS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -237,7 +237,7 @@ export function StudyNoteModal({
               setErrorMsg(null)
             }}
             placeholder="Write what you learned, tricky concepts to revisit, sample commands, or your next study step..."
-            className="w-full resize-y rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-content-primary focus:border-[#6542C8] focus:outline-none"
+            className="w-full resize-y rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-content-primary focus:border-[#174B3A] focus:outline-none"
           />
         </div>
 
@@ -255,7 +255,7 @@ export function StudyNoteModal({
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="postman, revision, midterm"
-              className="min-h-[40px] w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="min-h-[40px] w-full rounded-xl border border-border-subtle bg-surface px-3.5 text-xs text-content-primary focus:border-[#174B3A] focus:outline-none"
             />
           </div>
 
@@ -264,9 +264,9 @@ export function StudyNoteModal({
               type="checkbox"
               checked={isPinned}
               onChange={(e) => setIsPinned(e.target.checked)}
-              className="h-4 w-4 accent-[#6542C8]"
+              className="h-4 w-4 accent-[#174B3A]"
             />
-            <Pin className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#D5C7FF]" />
+            <Pin className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
             Pin note
           </label>
         </div>

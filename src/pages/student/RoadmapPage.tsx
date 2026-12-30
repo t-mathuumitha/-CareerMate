@@ -40,12 +40,12 @@ function getPhaseBadgeClasses(phaseOrder?: number): string {
     return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
   }
   if (phaseOrder === 2) {
-    return 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]'
+    return 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]'
   }
   if (phaseOrder === 3) {
-    return 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]'
+    return 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]'
   }
-  return 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+  return 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
 }
 
 export function RoadmapPage() {
@@ -275,7 +275,7 @@ export function RoadmapPage() {
           </div>
 
           <div className="rounded-[24px] border border-border-subtle bg-surface p-8 text-center shadow-card sm:p-12">
-            <span className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#C5B3FF]">
+            <span className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
               <Compass className="h-8 w-8" />
             </span>
             <h2 className="mt-5 text-xl font-extrabold text-content-primary sm:text-2xl">
@@ -341,7 +341,7 @@ export function RoadmapPage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#E9DFFF] px-3 py-0.5 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="rounded-full bg-[#E3EDE6] px-3 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                 {roadmap.career_role_title}
               </span>
               <span className="rounded-full bg-surface-muted px-3 py-0.5 text-[11px] font-semibold text-content-secondary">
@@ -379,9 +379,9 @@ export function RoadmapPage() {
 
         {/* Out-of-Sync Banner when new assessment was submitted */}
         {roadmap.needs_refresh && (
-          <div className="flex flex-col items-start justify-between gap-3 rounded-[18px] border border-[#6542C8]/30 bg-[#E9DFFF]/70 p-4 sm:flex-row sm:items-center dark:border-[#9B7AEA]/40 dark:bg-[#2F2957]/70">
+          <div className="flex flex-col items-start justify-between gap-3 rounded-[18px] border border-[#174B3A]/30 bg-[#E3EDE6]/70 p-4 sm:flex-row sm:items-center dark:border-[#3B574B]/40 dark:bg-[#21372E]/70">
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#6542C8] dark:text-[#C5B3FF]" />
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#174B3A] dark:text-[#83A98C]" />
               <div>
                 <p className="text-sm font-bold text-content-primary">
                   Newer assessment results are available
@@ -401,7 +401,7 @@ export function RoadmapPage() {
         {resumeInsights?.has_resume_analysis && (
           <div className="flex flex-col items-start justify-between gap-3 rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card sm:flex-row sm:items-center">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                 <FileSearch className="h-4 w-4" />
               </span>
               <div>
@@ -428,7 +428,7 @@ export function RoadmapPage() {
         {interviewInsights?.has_interview_insights && (
           <div className="flex flex-col items-start justify-between gap-3 rounded-[18px] border border-border-subtle bg-surface p-4 shadow-card sm:flex-row sm:items-center">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#B9C8FF]/55 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]">
+              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E3EDE6]/55 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]">
                 <MessageSquareText className="h-4 w-4" />
               </span>
               <div>
@@ -502,8 +502,8 @@ export function RoadmapPage() {
 
         {/* Hero Progress & Continue Learning Strip */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="rounded-[18px] bg-gradient-to-br from-[#6542C8] to-[#5233AA] p-5 text-white shadow-card lg:col-span-5">
-            <p className="text-xs font-semibold text-[#E9DFFF]">Career Readiness Snapshot</p>
+          <div className="rounded-xl bg-[#174B3A] p-5 text-[#FFFFFF] lg:col-span-5">
+            <p className="text-xs font-semibold text-[#EBD6A5]">Career Readiness Snapshot</p>
             <h2 className="mt-1 text-lg font-extrabold">
               Level {roadmap.current_level} · {roadmap.current_learning_level}
             </h2>
@@ -513,7 +513,7 @@ export function RoadmapPage() {
                 style={{ width: `${Math.min(100, roadmap.overall_progress_pct)}%` }}
               />
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#E9DFFF]">
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#EBD6A5]">
               <span>{roadmap.total_xp.toLocaleString()} XP total</span>
               <span>{roadmap.streak_days}-day streak</span>
               <span>{roadmap.badges.length} badges</span>
@@ -525,7 +525,7 @@ export function RoadmapPage() {
 
           <div className="flex flex-col justify-between gap-4 rounded-[18px] border border-border-subtle bg-surface p-5 shadow-card sm:flex-row sm:items-center lg:col-span-7">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold uppercase tracking-wide text-[#6542C8] dark:text-[#B49BFF]">
+              <p className="text-xs font-bold uppercase tracking-wide text-[#174B3A] dark:text-[#83A98C]">
                 {continueActivity ? 'Continue Where You Stopped' : 'All Roadmap Stages Completed'}
               </p>
               {continueActivity ? (
@@ -588,7 +588,7 @@ export function RoadmapPage() {
                   onClick={() => setFilter(tab.key)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#6542C8] text-white shadow-sm'
+                      ? 'bg-[#174B3A] text-white shadow-sm'
                       : 'border border-border-subtle bg-surface text-content-secondary hover:border-border-strong'
                   }`}
                 >
@@ -636,11 +636,11 @@ export function RoadmapPage() {
                     <span
                       className={`z-10 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 ${
                         isDone
-                          ? 'border-emerald-500 bg-[#D9F4E8] text-[#175A3E]'
+                          ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A]'
                           : isProgress
-                            ? 'border-[#6542C8] bg-[#E9DFFF] text-[#6542C8]'
+                            ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A]'
                             : isLast
-                              ? 'border-border-strong bg-surface text-[#6542C8]'
+                              ? 'border-border-strong bg-surface text-[#174B3A]'
                               : 'border-border-subtle bg-surface-muted text-content-muted'
                       }`}
                     >
@@ -661,14 +661,14 @@ export function RoadmapPage() {
                   <article
                     className={`min-w-0 flex-1 rounded-[18px] border p-5 shadow-card ${
                       isProgress
-                        ? 'border-2 border-[#6542C8] bg-surface dark:border-[#9B7AEA]'
+                        ? 'border-2 border-[#174B3A] bg-surface dark:border-[#3B574B]'
                         : 'border-border-subtle bg-surface'
                     }`}
                   >
                     {/* Top badges row */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-[#E9DFFF] px-2.5 py-0.5 text-[11px] font-bold text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                        <span className="rounded-full bg-[#E3EDE6] px-2.5 py-0.5 text-[11px] font-bold text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]">
                           Stage {stage.stage_order}
                         </span>
                         {stage.phase_label && (
@@ -681,9 +681,9 @@ export function RoadmapPage() {
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             isDone
-                              ? 'bg-[#D9F4E8] text-[#175A3E] dark:bg-[#183A31] dark:text-emerald-200'
+                              ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#C7DDD0]'
                               : isProgress
-                                ? 'bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
+                                ? 'bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]'
                                 : 'bg-surface-muted text-content-muted'
                           }`}
                         >
@@ -708,11 +708,11 @@ export function RoadmapPage() {
                               : flag.match_status === 'needs_evidence'
                                 ? {
                                     label: 'Needs CV Evidence',
-                                    cls: 'bg-[#FFF0C2] text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]',
+                                    cls: 'bg-[#E3EDE6] text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]',
                                   }
                                 : {
                                     label: 'Partial on CV',
-                                    cls: 'bg-[#B9C8FF]/60 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]',
+                                    cls: 'bg-[#E3EDE6]/60 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]',
                                   }
                           return (
                             <span
@@ -731,7 +731,7 @@ export function RoadmapPage() {
                               title={iFlag.guidance}
                               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                                 iFlag.interview_status === 'needs_practice'
-                                  ? 'bg-[#B9C8FF]/65 text-[#22347A] dark:bg-[#27335C] dark:text-[#CFE0FF]'
+                                  ? 'bg-[#E3EDE6]/65 text-[#1E4637] dark:bg-[#21372E] dark:text-[#EBD6A5]'
                                   : 'bg-surface-muted text-content-secondary'
                               }`}
                             >
@@ -742,7 +742,7 @@ export function RoadmapPage() {
                           )
                         })()}
                       </div>
-                      <div className="flex items-center gap-2.5 text-xs font-bold text-[#6542C8] dark:text-[#B49BFF]">
+                      <div className="flex items-center gap-2.5 text-xs font-bold text-[#174B3A] dark:text-[#83A98C]">
                         {stage.estimated_hours != null && (
                           <span className="font-medium text-content-muted">
                             ~{stage.estimated_hours} hrs
@@ -771,7 +771,7 @@ export function RoadmapPage() {
                               : 'Unassessed'}
                           </strong>
                         </span>
-                        <span className="rounded-lg bg-[#E9DFFF]/70 px-2.5 py-1 font-semibold text-[#5233AA] dark:bg-[#2F2957] dark:text-[#D5C7FF]">
+                        <span className="rounded-lg bg-[#E3EDE6]/70 px-2.5 py-1 font-semibold text-[#20352C] dark:bg-[#21372E] dark:text-[#83A98C]">
                           Target:{' '}
                           <strong>
                             {stage.target_score_pct != null
@@ -780,7 +780,7 @@ export function RoadmapPage() {
                           </strong>
                         </span>
                         {stage.gap_value != null && stage.gap_value > 0 && (
-                          <span className="rounded-lg bg-[#FFF0C2] px-2.5 py-1 font-bold text-[#7A5900] dark:bg-[#3D3522] dark:text-[#FFF0C2]">
+                          <span className="rounded-lg bg-[#E3EDE6] px-2.5 py-1 font-bold text-[#20352C] dark:bg-[#342C1C] dark:text-[#EBD6A5]">
                             Gap: {stage.gap_value}%
                           </span>
                         )}
@@ -803,7 +803,7 @@ export function RoadmapPage() {
                           <ul className="mt-2 space-y-1.5 text-xs text-content-secondary">
                             {learningSteps.map((step, sIdx) => (
                               <li key={sIdx} className="flex items-start gap-2">
-                                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6542C8]" />
+                                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#174B3A]" />
                                 <span>{step}</span>
                               </li>
                             ))}
@@ -814,7 +814,7 @@ export function RoadmapPage() {
                       {tasks.length > 0 && (
                         <div>
                           <p className="flex items-center gap-1.5 text-xs font-bold text-content-primary">
-                            <ListChecks className="h-3.5 w-3.5 text-[#6542C8] dark:text-[#B49BFF]" />
+                            <ListChecks className="h-3.5 w-3.5 text-[#174B3A] dark:text-[#83A98C]" />
                             Practical Tasks ({tasks.filter((t) => checkedIds.has(t.id)).length}/{tasks.length})
                           </p>
                           <ul className="mt-2 space-y-2">
@@ -829,7 +829,7 @@ export function RoadmapPage() {
                                       checked={checked}
                                       disabled={busy}
                                       onChange={() => void handleQuickToggleTask(stage, task.id)}
-                                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-[#6542C8]"
+                                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-[#174B3A]"
                                     />
                                     <span className={checked ? 'line-through opacity-75' : ''}>
                                       {task.label}
@@ -868,7 +868,7 @@ export function RoadmapPage() {
                             href={externalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 font-semibold text-[#6542C8] hover:underline dark:text-[#B49BFF]"
+                            className="inline-flex items-center gap-1.5 font-semibold text-[#174B3A] hover:underline dark:text-[#83A98C]"
                           >
                             {stage.primary_resource.title}
                             <ExternalLink className="h-3.5 w-3.5" />
@@ -882,7 +882,7 @@ export function RoadmapPage() {
                         <button
                           type="button"
                           onClick={() => navigate('/notes')}
-                          className="inline-flex items-center gap-1 font-semibold text-content-secondary hover:text-[#6542C8] dark:hover:text-[#B49BFF]"
+                          className="inline-flex items-center gap-1 font-semibold text-content-secondary hover:text-[#174B3A] dark:hover:text-[#83A98C]"
                         >
                           <NotebookPen className="h-3.5 w-3.5" />
                           Notes{(stage.linked_notes_count ?? 0) > 0 ? ` (${stage.linked_notes_count})` : ''}
@@ -909,7 +909,7 @@ export function RoadmapPage() {
         )}
 
         {/* Self-reported disclaimer banner */}
-        <div className="rounded-[18px] border border-amber-300/60 bg-[#FFF0C2] p-4 text-xs font-medium text-[#7A5900] dark:border-amber-600/40 dark:bg-[#3D3522] dark:text-[#FFF0C2]">
+        <div className="rounded-[18px] border border-amber-300/60 bg-[#E3EDE6] p-4 text-xs font-medium text-[#20352C] dark:border-amber-600/40 dark:bg-[#342C1C] dark:text-[#EBD6A5]">
           <p className="font-bold">Complete your roadmap stages to build your {roadmap.career_role_title} readiness</p>
           <p className="mt-1">{roadmap.self_reported_disclaimer}</p>
         </div>
@@ -967,7 +967,7 @@ export function RoadmapPage() {
                   }}
                   className={`rounded-xl border px-3 py-2 text-xs font-bold capitalize transition ${
                     modalStatus === st
-                      ? 'border-[#6542C8] bg-[#E9DFFF] text-[#6542C8] dark:bg-[#2F2957] dark:text-[#D5C7FF]'
+                      ? 'border-[#174B3A] bg-[#E3EDE6] text-[#174B3A] dark:bg-[#21372E] dark:text-[#83A98C]'
                       : 'border-border-subtle bg-surface text-content-secondary'
                   }`}
                 >
@@ -991,7 +991,7 @@ export function RoadmapPage() {
                 value={modalPct}
                 aria-label="Completion percentage"
                 onChange={(e) => setModalPct(Number(e.target.value))}
-                className="w-full accent-[#6542C8]"
+                className="w-full accent-[#174B3A]"
               />
             </div>
           )}
@@ -1013,7 +1013,7 @@ export function RoadmapPage() {
                         onChange={() =>
                           handleModalTaskToggle(task.id, activeModalItem.practical_tasks?.length ?? 0)
                         }
-                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-[#6542C8]"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-[#174B3A]"
                       />
                       <span className={checked ? 'line-through opacity-75' : ''}>{task.label}</span>
                     </label>
@@ -1036,7 +1036,7 @@ export function RoadmapPage() {
               value={modalNotes}
               onChange={(e) => setModalNotes(e.target.value)}
               placeholder="Write what you learned, tricky concepts, or next exercises to practice..."
-              className="mt-1.5 w-full rounded-xl border border-border-subtle bg-surface p-3 text-xs text-content-primary focus:border-[#6542C8] focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-border-subtle bg-surface p-3 text-xs text-content-primary focus:border-[#174B3A] focus:outline-none"
             />
           </div>
         </form>
